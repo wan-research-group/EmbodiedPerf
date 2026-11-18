@@ -1,0 +1,312 @@
+diff --git a/experiments/libero/eval_libero_single.py b/experiments/libero/eval_libero_single.py
+index af558a4..8ce7797 100644
+--- a/experiments/libero/eval_libero_single.py
++++ b/experiments/libero/eval_libero_single.py
+@@ -4,6 +4,7 @@ import logging
+ import os
+ import sys
+ import time
++from contextlib import nullcontext
+ from pathlib import Path
+ from typing import Any, Optional
+ 
+@@ -442,6 +443,11 @@ def _get_max_steps(task_suite_name: str) -> int:
+     return suite_steps[task_suite_name]
+ 
+ 
++def _stage(episode, name, kind):
++    """Open the semantic stage on the active EmbodiedPerf episode, or no-op."""
++    return episode.stage(name, kind=kind) if episode is not None else nullcontext()
++
++
+ def run_single_episode(
+     env,
+     initial_state,
+@@ -455,6 +461,9 @@ def run_single_episode(
+     input_w: int,
+     input_h: int,
+     model_device: str,
++    profiler=None,
++    episode_name=None,
++    episode_metadata=None,
+ ) -> tuple[bool, list, list[dict[str, Any]], Optional[float]]:
+     max_steps = _get_max_steps(cfg.EVALUATION.task_suite_name)
+     replan_steps = int(cfg.EVALUATION.get("replan_steps", 5))
+@@ -477,102 +486,112 @@ def run_single_episode(
+     current_replan_step = 0
+     current_replan_idx = -1
+ 
++    episode_context = (
++        profiler.episode(episode_name, metadata=episode_metadata)
++        if profiler is not None
++        else nullcontext()
++    )
+     t = 0
+     done = False
+-    pbar = tqdm(total=max_steps + num_steps_wait, desc=f"Episode {episode_idx + 1}")
+-    while t < max_steps + num_steps_wait:
++    pbar = tqdm(total=max_steps + num_steps_wait, desc=f"Episode {episode_idx + 1}", disable=profiler is not None)
++    while t < num_steps_wait:
++        obs, _, done, _ = env.step(get_libero_dummy_action())
++        t += 1
+         pbar.update(1)
+-        if t < num_steps_wait:
+-            obs, _, done, _ = env.step(get_libero_dummy_action())
+-            t += 1
+-            continue
+-
+-        if len(pending_actions) == 0:
+-            action_chunk, imgs, predicted_future_frames = _predict_action_chunk(
+-                obs=obs,
+-                task_description=task_description,
+-                model=model,
+-                processor=processor,
+-                cfg=cfg,
+-                action_horizon=action_horizon,
+-                input_w=input_w,
+-                input_h=input_h,
+-                model_device=model_device,
+-            )
+-            if predicted_future_frames is not None:
+-                current_replan_idx += 1
+-                current_predicted_future_clip = {
+-                    "replan_idx": current_replan_idx,
+-                    "gt_frames": [imgs.copy()],
+-                    "pred_frames": predicted_future_frames,
+-                }
+-            else:
+-                current_predicted_future_clip = None
+-            current_replan_step = 0
+-            if use_action_ensembler:
+-                ensembler.add_actions(action_chunk, t)
+-                pending_actions = [ensembler.get_action(ts).tolist() for ts in range(t, t + replan_steps)]
++    with episode_context as episode:
++        while t < max_steps + num_steps_wait:
++            pbar.update(1)
++            if len(pending_actions) == 0:
++                with _stage(episode, "generate_action_chunk", "policy_inference"):
++                    action_chunk, imgs, predicted_future_frames = _predict_action_chunk(
++                        obs=obs,
++                        task_description=task_description,
++                        model=model,
++                        processor=processor,
++                        cfg=cfg,
++                        action_horizon=action_horizon,
++                        input_w=input_w,
++                        input_h=input_h,
++                        model_device=model_device,
++                    )
++                if predicted_future_frames is not None:
++                    current_replan_idx += 1
++                    current_predicted_future_clip = {
++                        "replan_idx": current_replan_idx,
++                        "gt_frames": [imgs.copy()],
++                        "pred_frames": predicted_future_frames,
++                    }
++                else:
++                    current_predicted_future_clip = None
++                current_replan_step = 0
++                if use_action_ensembler:
++                    ensembler.add_actions(action_chunk, t)
++                    pending_actions = [ensembler.get_action(ts).tolist() for ts in range(t, t + replan_steps)]
++                else:
++                    pending_actions = action_chunk[:replan_steps].tolist()
++                replay_images.append(imgs.copy())
+             else:
+-                pending_actions = action_chunk[:replan_steps].tolist()
+-            replay_images.append(imgs.copy())
+-        else:
+-            imgs = get_libero_image(obs)
+-            replay_images.append(imgs.copy())
+-
+-        obs, _, done, _ = env.step(pending_actions.pop(0))
+-        if visualize_future_video and current_predicted_future_clip is not None:
+-            current_replan_step += 1
+-            if current_replan_step in capture_steps:
+-                current_predicted_future_clip["gt_frames"].append(get_libero_image(obs))
+-            if done or len(pending_actions) == 0:
+-                expected_frame_count = 1 + sum(
+-                    1 for capture_step in capture_steps if capture_step <= current_replan_step
+-                )
+-                gt_len = len(current_predicted_future_clip["gt_frames"])
+-                pred_len = len(current_predicted_future_clip["pred_frames"])
+-                assert gt_len == expected_frame_count, (
+-                    "GT future frames do not match expected capture count: "
+-                    f"gt_len={gt_len} expected={expected_frame_count} "
+-                    f"episode={episode_idx} replan={current_predicted_future_clip['replan_idx']} "
+-                    f"current_replan_step={current_replan_step} capture_steps={sorted(capture_steps)}."
+-                )
+-                assert pred_len >= expected_frame_count, (
+-                    "Predicted future frames shorter than expected capture count: "
+-                    f"pred_len={pred_len} expected={expected_frame_count} "
+-                    f"episode={episode_idx} replan={current_predicted_future_clip['replan_idx']}."
+-                )
+-                if pred_len != expected_frame_count:
+-                    logging.info(
+-                        "Align predicted clip length to executed steps: "
+-                        "episode=%s replan=%s done=%s expected=%s pred_full=%s",
+-                        episode_idx,
+-                        current_predicted_future_clip["replan_idx"],
+-                        done,
+-                        expected_frame_count,
+-                        pred_len,
++                imgs = get_libero_image(obs)
++                replay_images.append(imgs.copy())
++
++            with _stage(episode, "libero_env_step", "environment_step"):
++                obs, _, done, _ = env.step(pending_actions.pop(0))
++            steps_taken = t - num_steps_wait + 1
++            if episode is not None and (done or steps_taken == max_steps):
++                episode.finish(success=bool(done), metrics={"env_steps": steps_taken})
++            if visualize_future_video and current_predicted_future_clip is not None:
++                current_replan_step += 1
++                if current_replan_step in capture_steps:
++                    current_predicted_future_clip["gt_frames"].append(get_libero_image(obs))
++                if done or len(pending_actions) == 0:
++                    expected_frame_count = 1 + sum(
++                        1 for capture_step in capture_steps if capture_step <= current_replan_step
+                     )
+-                current_predicted_future_clip["pred_frames"] = current_predicted_future_clip["pred_frames"][
+-                    :expected_frame_count
+-                ]
+-                assert len(current_predicted_future_clip["gt_frames"]) == len(
+-                    current_predicted_future_clip["pred_frames"]
+-                ), (
+-                    "GT/pred frame count mismatch after alignment: "
+-                    f"len(gt_frames)={len(current_predicted_future_clip['gt_frames'])} "
+-                    f"len(pred_frames)={len(current_predicted_future_clip['pred_frames'])} "
+-                    f"episode={episode_idx} replan={current_predicted_future_clip['replan_idx']}."
+-                )
+-                clip_psnr = _compute_clip_mean_psnr(
+-                    current_predicted_future_clip["gt_frames"],
+-                    current_predicted_future_clip["pred_frames"],
+-                )
+-                if clip_psnr is not None:
+-                    episode_future_clip_psnr.append(clip_psnr)
+-                predicted_future_video_clips.append(current_predicted_future_clip)
+-                current_predicted_future_clip = None
+-        if done:
+-            break
+-        t += 1
++                    gt_len = len(current_predicted_future_clip["gt_frames"])
++                    pred_len = len(current_predicted_future_clip["pred_frames"])
++                    assert gt_len == expected_frame_count, (
++                        "GT future frames do not match expected capture count: "
++                        f"gt_len={gt_len} expected={expected_frame_count} "
++                        f"episode={episode_idx} replan={current_predicted_future_clip['replan_idx']} "
++                        f"current_replan_step={current_replan_step} capture_steps={sorted(capture_steps)}."
++                    )
++                    assert pred_len >= expected_frame_count, (
++                        "Predicted future frames shorter than expected capture count: "
++                        f"pred_len={pred_len} expected={expected_frame_count} "
++                        f"episode={episode_idx} replan={current_predicted_future_clip['replan_idx']}."
++                    )
++                    if pred_len != expected_frame_count:
++                        logging.info(
++                            "Align predicted clip length to executed steps: "
++                            "episode=%s replan=%s done=%s expected=%s pred_full=%s",
++                            episode_idx,
++                            current_predicted_future_clip["replan_idx"],
++                            done,
++                            expected_frame_count,
++                            pred_len,
++                        )
++                    current_predicted_future_clip["pred_frames"] = current_predicted_future_clip["pred_frames"][
++                        :expected_frame_count
++                    ]
++                    assert len(current_predicted_future_clip["gt_frames"]) == len(
++                        current_predicted_future_clip["pred_frames"]
++                    ), (
++                        "GT/pred frame count mismatch after alignment: "
++                        f"len(gt_frames)={len(current_predicted_future_clip['gt_frames'])} "
++                        f"len(pred_frames)={len(current_predicted_future_clip['pred_frames'])} "
++                        f"episode={episode_idx} replan={current_predicted_future_clip['replan_idx']}."
++                    )
++                    clip_psnr = _compute_clip_mean_psnr(
++                        current_predicted_future_clip["gt_frames"],
++                        current_predicted_future_clip["pred_frames"],
++                    )
++                    if clip_psnr is not None:
++                        episode_future_clip_psnr.append(clip_psnr)
++                    predicted_future_video_clips.append(current_predicted_future_clip)
++                    current_predicted_future_clip = None
++            if done:
++                break
++            t += 1
+     pbar.close()
+ 
+     episode_mean_psnr = (
+@@ -594,6 +613,7 @@ def run_single_task(
+     input_w: int,
+     input_h: int,
+     model_device: str,
++    profiler=None,
+ ) -> dict:
+     env, task_description = get_libero_env(task, LIBERO_ENV_RESOLUTION, cfg.get("seed"))
+     visualize_future_video = bool(cfg.EVALUATION.get("visualize_future_video", False))
+@@ -620,6 +640,13 @@ def run_single_task(
+             input_w=input_w,
+             input_h=input_h,
+             model_device=model_device,
++            profiler=profiler,
++            episode_name=f"{cfg.EVALUATION.task_suite_name}/task-{cfg.EVALUATION.task_id}/episode-{trial_idx}",
++            episode_metadata={
++                "task_id": int(cfg.EVALUATION.task_id),
++                "episode_index": trial_idx,
++                "task_description": task_description,
++            },
+         )
+         if success:
+             results["successes"] += 1
+@@ -752,6 +779,32 @@ def eval_single_process(cfg: DictConfig):
+         "duration": 0,
+     }
+ 
++    profiler = None
++    if bool(cfg.EVALUATION.get("embodiedperf", False)):
++        gpu_ids = cfg.EVALUATION.get("embodiedperf_gpu_ids", None)
++        try:
++            from embodiedperf.integrations.libero import create_profiler
++        except ImportError as exc:
++            raise RuntimeError(
++                "EmbodiedPerf profiling requires the embodiedperf package in the evaluation environment"
++            ) from exc
++        replan_steps = int(cfg.EVALUATION.get("replan_steps", 5))
++        ensembled = bool(cfg.EVALUATION.get("use_action_ensembler", False))
++        profiler = create_profiler(
++            output_dir=Path(cfg.EVALUATION.output_dir)
++            / cfg.EVALUATION.task_suite_name
++            / f"gpu{cfg.gpu_id}_task{cfg.EVALUATION.task_id}",
++            model=str(cfg.EVALUATION.get("embodiedperf_model", "fastwam")),
++            checkpoint=str(cfg.ckpt),
++            gpu_ids=None if gpu_ids is None else tuple(int(item) for item in gpu_ids),
++            task_suite=str(cfg.EVALUATION.task_suite_name),
++            policy_name=str(cfg.model.get("_target_", "fastwam")),
++            runtime_mode=f"chunked_replan_{replan_steps}" + ("_ensemble" if ensembled else ""),
++            eval_script="experiments/libero/eval_libero_single.py",
++            sample_interval_s=float(cfg.EVALUATION.get("embodiedperf_sample_interval", 0.05)),
++            metadata={"seed": cfg.get("seed"), "task_id": int(cfg.EVALUATION.task_id)},
++        )
++
+     logging.info("Running LIBERO evaluation with env_num=1")
+     task_results = run_single_task(
+         task=task,
+@@ -765,9 +818,18 @@ def eval_single_process(cfg: DictConfig):
+         input_w=input_w,
+         input_h=input_h,
+         model_device=model_device,
++        profiler=profiler,
+     )
+     results.update(task_results)
+ 
++    if profiler is not None:
++        artifacts = profiler.finalize()
++        logging.info(
++            "EmbodiedPerf report: %s warm episode(s), first episode excluded -> %s",
++            artifacts["data"]["coverage"]["warm_episodes"],
++            artifacts["report"],
++        )
++
+     results["duration"] = time.time() - start_time
+     output_dir = Path(cfg.EVALUATION.output_dir) / cfg.EVALUATION.task_suite_name
+     output_dir.mkdir(parents=True, exist_ok=True)

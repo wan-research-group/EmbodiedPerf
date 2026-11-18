@@ -1,0 +1,313 @@
+diff --git a/examples/robocasa/main.py b/examples/robocasa/main.py
+index 9491950..b10cbfa 100644
+--- a/examples/robocasa/main.py
++++ b/examples/robocasa/main.py
+@@ -1,4 +1,5 @@
+ import collections
++from contextlib import nullcontext
+ import dataclasses
+ import logging
+ import math
+@@ -38,6 +39,7 @@ class Args:
+     split: str = "pretrain"
+     num_trials: int = 50  # Number of rollouts per task
+     task_set: list = None
++    env_name: str | None = None
+ 
+     #################################################################################################################
+     # Utils
+@@ -46,6 +48,14 @@ class Args:
+ 
+     seed: int = 7  # Random Seed (for reproducibility)
+ 
++    embodiedperf: bool = False
++    embodiedperf_output_dir: str | None = None
++    embodiedperf_model: str = "pi0-robocasa"
++    embodiedperf_checkpoint: str | None = None
++    embodiedperf_gpu_ids: list[int] | None = None
++    embodiedperf_sample_interval: float = 0.05
++    embodiedperf_runtime_mode: str = "remote_policy"
++
+ 
+ def eval_main(args: Args) -> None:
+     # Set random seed
+@@ -59,7 +69,14 @@ def eval_main(args: Args) -> None:
+     host = args.host
+     port = args.port
+ 
+-    all_env_names = TASK_SET_REGISTRY[args.task_soup]
++    if args.env_name is not None:
++        all_env_names = [args.env_name]
++    else:
++        if not args.task_set:
++            raise ValueError("either env_name or task_set is required")
++        all_env_names = []
++        for task_set in args.task_set:
++            all_env_names.extend(TASK_SET_REGISTRY[task_set])
+ 
+     for env_name in all_env_names:
+         eval_env(
+@@ -72,10 +89,22 @@ def eval_main(args: Args) -> None:
+             host,
+             port,
+             args.seed,
++            args,
+         )
+ 
+ 
+-def eval_env(env_name, split, log_dir, num_trials, resize_size, replan_steps, host, port, seed):
++def eval_env(
++    env_name,
++    split,
++    log_dir,
++    num_trials,
++    resize_size,
++    replan_steps,
++    host,
++    port,
++    seed,
++    args,
++):
+     # set args based on task
+     assert split in ["pretrain", "target"]
+     horizon = get_task_horizon(env_name)
+@@ -86,6 +115,10 @@ def eval_env(env_name, split, log_dir, num_trials, resize_size, replan_steps, ho
+ 
+     for root, dirs, files in os.walk(os.path.dirname(log_path)):
+         if "stats.json" in files:
++            if args.embodiedperf:
++                raise FileExistsError(
++                    f"refusing to skip profiled run because {root}/stats.json exists"
++                )
+             print(f"{env_name}/{split}, stats path exists, skipping.")
+             return
+ 
+@@ -93,6 +126,34 @@ def eval_env(env_name, split, log_dir, num_trials, resize_size, replan_steps, ho
+ 
+     client = _websocket_client_policy.WebsocketClientPolicy(host, port)
+ 
++    profiler = None
++    if args.embodiedperf:
++        required = {
++            "embodiedperf_output_dir": args.embodiedperf_output_dir,
++            "embodiedperf_checkpoint": args.embodiedperf_checkpoint,
++        }
++        missing = [name for name, value in required.items() if value is None]
++        if missing:
++            raise ValueError(
++                "missing required EmbodiedPerf argument(s): " + ", ".join(missing)
++            )
++        from embodiedperf.integrations.robocasa import create_profiler
++
++        profiler = create_profiler(
++            output_dir=(args.embodiedperf_output_dir if args.env_name is not None
++                        else pathlib.Path(args.embodiedperf_output_dir) / split / env_name),
++            model=args.embodiedperf_model,
++            checkpoint=args.embodiedperf_checkpoint,
++            gpu_ids=args.embodiedperf_gpu_ids,
++            env_name=f"robocasa/{env_name}",
++            split=split,
++            policy_name="pi0",
++            runtime_mode=args.embodiedperf_runtime_mode,
++            eval_script="examples/robocasa/main.py",
++            sample_interval_s=args.embodiedperf_sample_interval,
++            metadata={"seed": seed},
++        )
++
+     # Start evaluation
+     total_episodes, total_successes = 0, 0
+     # Get task
+@@ -109,84 +170,119 @@ def eval_env(env_name, split, log_dir, num_trials, resize_size, replan_steps, ho
+ 
+         # Setup
+         t = 0
++        executed_steps = 0
+         replay_images = []
+ 
+         logging.info(f"Starting episode {task_episodes+1}...")
+-        while t < horizon:
+-            # Get preprocessed image
+-            # IMPORTANT: rotate 180 degrees to match train preprocessing
+-            img = np.ascontiguousarray(obs["video.robot0_agentview_left"])
+-            wrist_img = np.ascontiguousarray(obs["video.robot0_eye_in_hand"])
+-            img_right = np.ascontiguousarray(obs["video.robot0_agentview_right"])
+-            
+-            img = image_tools.convert_to_uint8(
+-                image_tools.resize_with_pad(img, resize_size, resize_size)
+-            )
+-            wrist_img = image_tools.convert_to_uint8(
+-                image_tools.resize_with_pad(wrist_img, resize_size, resize_size)
+-            )
+-            img_right = image_tools.convert_to_uint8(
+-                image_tools.resize_with_pad(img_right, resize_size, resize_size)
++        profile_context = nullcontext(None)
++        if profiler is not None:
++            profile_context = profiler.episode(
++                f"{env_name}/episode_{episode_idx:04d}",
++                metadata={
++                    "env_name": env_name,
++                    "split": split,
++                    "episode_index": episode_idx,
++                },
+             )
+ 
+-            if not action_plan:
+-                state = np.concatenate(
+-                    (
+-                        obs["state.end_effector_position_relative"],
+-                        obs["state.end_effector_rotation_relative"],
+-                        obs["state.base_position"],
+-                        obs["state.base_rotation"],
+-                        obs["state.gripper_qpos"],
+-                    ),
+-                    axis=0,
++        done = False
++        with profile_context as profile_episode:
++            while t < horizon:
++                # Get preprocessed image
++                img = np.ascontiguousarray(obs["video.robot0_agentview_left"])
++                wrist_img = np.ascontiguousarray(obs["video.robot0_eye_in_hand"])
++                img_right = np.ascontiguousarray(obs["video.robot0_agentview_right"])
++
++                img = image_tools.convert_to_uint8(
++                    image_tools.resize_with_pad(img, resize_size, resize_size)
++                )
++                wrist_img = image_tools.convert_to_uint8(
++                    image_tools.resize_with_pad(wrist_img, resize_size, resize_size)
++                )
++                img_right = image_tools.convert_to_uint8(
++                    image_tools.resize_with_pad(img_right, resize_size, resize_size)
+                 )
+ 
+-                # Prepare observations dict
+-                element = {
+-                    "observation/image": img,
+-                    "observation/wrist_image": wrist_img,
+-                    "observation/right_image": img_right,
+-                    "observation/state": state,
+-                    "prompt": task_lang,
+-                }
+-
+-                # Query model to get action
+-                action_chunk = client.infer(element)["actions"]
+-                assert (
+-                    len(action_chunk) >= replan_steps
+-                ), f"We want to replan every {replan_steps} steps, but policy only predicts {len(action_chunk)} steps."
+-                action_plan.extend(action_chunk[: replan_steps])
+-
+-            action = action_plan.popleft()
+-            action = convert_action(action)
+-
+-            # Execute action in environment
+-            obs, reward, done, truncated, info = env.step(action)
+-            done = info["success"]  # for robocasa, use success entry in info
+-
+-            replay_img = env.render()
+-            replay_img = np.ascontiguousarray(replay_img)
+-            replay_img = image_tools.convert_to_uint8(replay_img)
+-
+-            if t % 2 == 0 or t == horizon - 1 or done:
+-                replay_images.append(replay_img)
+-
+-            if done:
+-                task_successes += 1
+-                total_successes += 1
+-                break
+-            t += 1
++                if not action_plan:
++                    state = np.concatenate(
++                        (
++                            obs["state.end_effector_position_relative"],
++                            obs["state.end_effector_rotation_relative"],
++                            obs["state.base_position"],
++                            obs["state.base_rotation"],
++                            obs["state.gripper_qpos"],
++                        ),
++                        axis=0,
++                    )
++                    element = {
++                        "observation/image": img,
++                        "observation/wrist_image": wrist_img,
++                        "observation/right_image": img_right,
++                        "observation/state": state,
++                        "prompt": task_lang,
++                    }
++                    policy_context = (
++                        profile_episode.stage(
++                            "pi0_policy_rpc", kind="policy_inference"
++                        )
++                        if profile_episode is not None
++                        else nullcontext()
++                    )
++                    with policy_context:
++                        action_chunk = client.infer(element)["actions"]
++                    assert len(action_chunk) >= replan_steps, (
++                        f"We want to replan every {replan_steps} steps, but "
++                        f"policy only predicts {len(action_chunk)} steps."
++                    )
++                    action_plan.extend(action_chunk[:replan_steps])
++
++                action = convert_action(action_plan.popleft())
++                if profile_episode is not None:
++                    env_context = profile_episode.stage(
++                        "robocasa_env_step", kind="environment_step"
++                    )
++                else:
++                    env_context = nullcontext()
++                with env_context:
++                    obs, reward, terminated, truncated, info = env.step(action)
++                done = bool(info["success"])
++                executed_steps += 1
++
++                if profiler is None:
++                    replay_img = image_tools.convert_to_uint8(
++                        np.ascontiguousarray(env.render())
++                    )
++                    if t % 2 == 0 or t == horizon - 1 or done:
++                        replay_images.append(replay_img)
++
++                if done:
++                    task_successes += 1
++                    total_successes += 1
++                    break
++                if profiler is not None and (terminated or truncated):
++                    break
++                t += 1
++
++            if profile_episode is not None:
++                profile_episode.finish(
++                    success=done,
++                    metrics={
++                        "env_steps": executed_steps,
++                        "executed_env_steps": executed_steps,
++                    },
++                )
+ 
+         task_episodes += 1
+         total_episodes += 1
+ 
+         # Save a replay video of the episode
+         suffix = "success" if done else "failure"
+-        imageio.mimwrite(
+-            pathlib.Path(log_path) / f"rollout_{episode_idx}_{suffix}.mp4",
+-            [np.asarray(x) for x in replay_images],
+-            fps=20,
+-        )
++        if profiler is None:
++            imageio.mimwrite(
++                pathlib.Path(log_path) / f"rollout_{episode_idx}_{suffix}.mp4",
++                [np.asarray(x) for x in replay_images],
++                fps=20,
++            )
+ 
+         # Log current results
+         logging.info(f"Success: {done}")
+@@ -211,6 +307,8 @@ def eval_env(env_name, split, log_dir, num_trials, resize_size, replan_steps, ho
+     env.env.close()
+     del env.env
+     del env
++    if profiler is not None:
++        profiler.finalize()
+ 
+ 
+ if __name__ == "__main__":

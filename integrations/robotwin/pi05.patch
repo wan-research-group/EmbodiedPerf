@@ -1,0 +1,149 @@
+diff --git a/envs/_base_task.py b/envs/_base_task.py
+index 982e6ec..26f24a5 100644
+--- a/envs/_base_task.py
++++ b/envs/_base_task.py
+@@ -1479,7 +1479,13 @@ class Base_Task(gym.Env):
+     def take_action(self, action, action_type:Literal['qpos', 'ee']='qpos'):  # action_type: qpos or ee
+         if self.take_action_cnt == self.step_lim or self.eval_success:
+             return
++        episode = getattr(self, "embodiedperf_episode", None)
++        if episode is None:
++            return self._take_action_impl(action, action_type)
++        with episode.stage("robotwin_take_action", kind="environment_step"):
++            return self._take_action_impl(action, action_type)
+ 
++    def _take_action_impl(self, action, action_type:Literal['qpos', 'ee']='qpos'):
+         eval_video_freq = 1  # fixed
+         if (self.eval_video_path is not None and self.take_action_cnt % eval_video_freq == 0):
+             self.eval_video_ffmpeg.stdin.write(self.now_obs["observation"]["head_camera"]["rgb"].tobytes())
+diff --git a/policy/pi05/deploy_policy.py b/policy/pi05/deploy_policy.py
+index 7916ccb..37fcdca 100644
+--- a/policy/pi05/deploy_policy.py
++++ b/policy/pi05/deploy_policy.py
+@@ -1,3 +1,4 @@
++from contextlib import nullcontext
+ import numpy as np
+ import torch
+ import dill
+@@ -39,7 +40,9 @@ def eval(TASK_ENV, model, observation):
+ 
+     # ======== Get Action ========
+ 
+-    actions = model.get_action()[:model.pi0_step]
++    episode = getattr(TASK_ENV, "embodiedperf_episode", None)
++    with episode.stage("pi05", kind="policy_inference") if episode is not None else nullcontext():
++        actions = model.get_action()[:model.pi0_step]
+ 
+     for action in actions:
+         TASK_ENV.take_action(action)
+diff --git a/script/eval_policy.py b/script/eval_policy.py
+index eded198..5caf390 100644
+--- a/script/eval_policy.py
++++ b/script/eval_policy.py
+@@ -18,6 +18,7 @@ from datetime import datetime
+ import importlib
+ import argparse
+ import pdb
++from contextlib import nullcontext
+ 
+ from generate_episode_instructions import *
+ 
+@@ -162,6 +163,33 @@ def main(usr_args):
+     test_num = 100
+     topk = 1
+ 
++    profiler = None
++    if usr_args.get("embodiedperf", False):
++        if "embodiedperf_model" not in usr_args:
++            raise ValueError("embodiedperf_model is required with embodiedperf=True")
++        try:
++            from embodiedperf.integrations.robotwin import create_profiler
++        except ImportError as exc:
++            raise RuntimeError(
++                "EmbodiedPerf profiling requires the embodiedperf package in the evaluation environment") from exc
++        profiler = create_profiler(
++            output_dir=save_dir,
++            model=str(usr_args["embodiedperf_model"]),
++            checkpoint=str(usr_args.get("embodiedperf_checkpoint", ckpt_setting)),
++            gpu_ids=usr_args.get("embodiedperf_gpu_ids"),
++            task_name=task_name,
++            policy_name=policy_name,
++            runtime_mode="official_synchronous_eval",
++            eval_script="script/eval_policy.py",
++            sample_interval_s=float(usr_args.get("embodiedperf_sample_interval", 0.05)),
++            metadata={
++                "task_config": task_config,
++                "ckpt_setting": str(ckpt_setting),
++                "instruction_type": instruction_type,
++                "base_seed": seed,
++            },
++        )
++
+     model = get_model(usr_args)
+     st_seed, suc_num = eval_policy(task_name,
+                                    TASK_ENV,
+@@ -170,9 +198,15 @@ def main(usr_args):
+                                    st_seed,
+                                    test_num=test_num,
+                                    video_size=video_size,
+-                                   instruction_type=instruction_type)
++                                   instruction_type=instruction_type,
++                                   profiler=profiler)
+     suc_nums.append(suc_num)
+ 
++    if profiler is not None:
++        artifacts = profiler.finalize()
++        print(f"EmbodiedPerf report: {artifacts['data']['coverage']['warm_episodes']} warm episode(s), "
++              f"summary at {artifacts['report']}")
++
+     topk_success_rate = sorted(suc_nums, reverse=True)[:topk]
+ 
+     file_path = os.path.join(save_dir, f"_result.txt")
+@@ -193,7 +227,8 @@ def eval_policy(task_name,
+                 st_seed,
+                 test_num=100,
+                 video_size=None,
+-                instruction_type=None):
++                instruction_type=None,
++                profiler=None):
+     print(f"\033[34mTask Name: {args['task_name']}\033[0m")
+     print(f"\033[34mPolicy Name: {args['policy_name']}\033[0m")
+ 
+@@ -290,12 +325,31 @@ def eval_policy(task_name,
+ 
+         succ = False
+         reset_func(model)
+-        while TASK_ENV.take_action_cnt < TASK_ENV.step_lim:
+-            observation = TASK_ENV.get_obs()
+-            eval_func(TASK_ENV, model, observation)
+-            if TASK_ENV.eval_success:
+-                succ = True
+-                break
++        episode_context = (
++            profiler.episode(
++                f"{task_name}/seed-{now_seed}",
++                metadata={
++                    "seed": now_seed,
++                    "episode_index": TASK_ENV.test_num,
++                    "instruction": instruction,
++                },
++            )
++            if profiler is not None
++            else nullcontext()
++        )
++        with episode_context as episode:
++            TASK_ENV.embodiedperf_episode = episode
++            try:
++                while TASK_ENV.take_action_cnt < TASK_ENV.step_lim:
++                    observation = TASK_ENV.get_obs()
++                    eval_func(TASK_ENV, model, observation)
++                    if TASK_ENV.eval_success:
++                        succ = True
++                        break
++                if episode is not None:
++                    episode.finish(success=succ, metrics={"steps": int(TASK_ENV.take_action_cnt)})
++            finally:
++                TASK_ENV.embodiedperf_episode = None
+         # task_total_reward += TASK_ENV.episode_score
+         if TASK_ENV.eval_video_path is not None:
+             TASK_ENV._del_eval_video_ffmpeg()

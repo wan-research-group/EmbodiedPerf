@@ -1,0 +1,377 @@
+diff --git a/gr00t/eval/simulation.py b/gr00t/eval/simulation.py
+index 342dea1..bbb2738 100644
+--- a/gr00t/eval/simulation.py
++++ b/gr00t/eval/simulation.py
+@@ -75,6 +75,7 @@ class SimulationConfig:
+     n_envs: int = 1
+     video: VideoConfig = field(default_factory=VideoConfig)
+     multistep: MultiStepConfig = field(default_factory=MultiStepConfig)
++    seed: Optional[int] = None
+ 
+ 
+ class SimulationInferenceClient(BaseInferenceClient, BasePolicy):
+@@ -113,7 +114,9 @@ class SimulationInferenceClient(BaseInferenceClient, BasePolicy):
+                 context="spawn",
+             )
+ 
+-    def run_simulation(self, config: SimulationConfig) -> Tuple[str, List[bool]]:
++    def run_simulation(
++        self, config: SimulationConfig, profiler=None
++    ) -> Tuple[str, List[bool]]:
+         """Run the simulation for the specified number of episodes."""
+         start_time = time.time()
+         print(
+@@ -130,6 +133,21 @@ class SimulationInferenceClient(BaseInferenceClient, BasePolicy):
+         episode_successes = []
+         # Initial environment reset
+         obs, _ = self.env.reset()
++        if profiler is not None:
++            if config.n_envs != 1:
++                raise ValueError("EmbodiedPerf profiling requires n_envs=1")
++            try:
++                episode_successes = self._run_profiled_simulation(
++                    config, profiler, obs
++                )
++            finally:
++                self.env.close()
++                self.env = None
++            print(
++                f"Collecting {config.n_episodes} episodes took "
++                f"{time.time() - start_time:.2f} seconds"
++            )
++            return config.env_name, episode_successes
+         # Main simulation loop
+         while completed_episodes < config.n_episodes:
+             # Process observations and get actions from the server
+@@ -165,6 +183,62 @@ class SimulationInferenceClient(BaseInferenceClient, BasePolicy):
+         ), f"Expected at least {config.n_episodes} episodes, got {len(episode_successes)}"
+         return config.env_name, episode_successes
+ 
++    def _run_profiled_simulation(self, config, profiler, observations):
++
++        episode_successes = []
++        for episode_index in range(config.n_episodes):
++            current_success = False
++            action_count = 0
++            executed_env_steps = 0
++            with profiler.episode(
++                f"{config.env_name}/episode_{episode_index:04d}",
++                metadata={
++                    "env_name": config.env_name,
++                    "split": config.split,
++                    "episode_index": episode_index,
++                },
++            ) as profile_episode:
++                while True:
++                    with profile_episode.stage(
++                        "groot_policy_rpc", kind="policy_inference"
++                    ):
++                        actions = self._get_actions_from_server(observations)
++                    with profile_episode.stage(
++                        "robocasa_env_step", kind="environment_step"
++                    ):
++                        next_obs, _, terminations, truncations, env_infos = (
++                            self.env.step(actions)
++                        )
++                    action_count += 1
++                    current_success |= bool(
++                        np.asarray(env_infos["success"][0]).any()
++                    )
++                    if "dones" in env_infos:
++                        low_level_steps = np.asarray(env_infos["dones"][0]).size
++                    else:
++                        low_level_steps = config.multistep.n_action_steps
++                    executed_env_steps += int(low_level_steps)
++                    observations = next_obs
++                    if terminations[0] or truncations[0]:
++                        break
++                profile_episode.finish(
++                    success=current_success,
++                    metrics={
++                        "env_steps": action_count,
++                        "executed_env_steps": action_count,
++                        "low_level_env_steps": executed_env_steps,
++                    },
++                )
++            episode_successes.append(current_success)
++            cumulative_sr = float(np.mean(episode_successes))
++            print(
++                f"EP {len(episode_successes)} success: {current_success}; "
++                f"Cumulative success rate: {cumulative_sr}"
++            )
++            if episode_index + 1 < config.n_episodes:
++                observations, _ = self.env.reset()
++        return episode_successes
++
+     def _get_actions_from_server(self, observations: Dict[str, Any]) -> Dict[str, Any]:
+         """Process observations and get actions from the inference server."""
+         # Get actions from the server
+@@ -181,7 +255,13 @@ class SimulationInferenceClient(BaseInferenceClient, BasePolicy):
+ def _create_single_env(config: SimulationConfig, idx: int) -> gym.Env:
+     """Create a single environment with appropriate wrappers."""
+     # Create base environment
+-    env = gym.make(config.env_name, split=config.split, enable_render=True)
++    env_kwargs = {
++        "split": config.split,
++        "enable_render": True,
++    }
++    if config.seed is not None:
++        env_kwargs["seed"] = config.seed
++    env = gym.make(config.env_name, **env_kwargs)
+     # Add video recording wrapper if needed (only for the first environment)
+     if config.video.video_dir is not None:
+         video_recorder = VideoRecorder.create_h264(
+diff --git a/scripts/run_eval.py b/scripts/run_eval.py
+index 71d0e16..374dec2 100644
+--- a/scripts/run_eval.py
++++ b/scripts/run_eval.py
+@@ -33,7 +33,17 @@ from gr00t.experiment.data_config import DATA_CONFIG_MAP
+ from gr00t.model.policy import Gr00tPolicy
+ 
+ 
+-def run_server(data_config, model_path, embodiment_tag, port):
++def run_server(data_config, model_path, embodiment_tag, port, seed=None):
++    if seed is not None:
++        import random
++
++        import torch
++
++        random.seed(seed)
++        np.random.seed(seed)
++        torch.manual_seed(seed)
++        torch.cuda.manual_seed_all(seed)
++
+     # Create a policy
+     data_config = DATA_CONFIG_MAP[data_config]
+     modality_config = data_config.modality_config()
+@@ -52,7 +62,24 @@ def run_server(data_config, model_path, embodiment_tag, port):
+     server.run()
+ 
+ 
+-def run_client(host, port, task_set_list, video_dir, split, n_episodes, n_envs, n_action_steps):
++def run_client(
++    host,
++    port,
++    task_set_list,
++    env_name,
++    video_dir,
++    split,
++    n_episodes,
++    n_envs,
++    n_action_steps,
++    seed,
++    embodiedperf,
++    embodiedperf_output_dir,
++    embodiedperf_checkpoint,
++    embodiedperf_gpu_ids,
++    embodiedperf_sample_interval,
++    embodiedperf_runtime_mode,
++):
+     # Create a simulation client
+     simulation_client = SimulationInferenceClient(host=host, port=port)
+ 
+@@ -60,46 +87,96 @@ def run_client(host, port, task_set_list, video_dir, split, n_episodes, n_envs,
+     modality_config = simulation_client.get_modality_config()
+     print(modality_config.keys())
+     
+-    all_env_names = []
+-    for task_set in task_set_list:
+-        all_env_names += TASK_SET_REGISTRY[task_set]
+-    # turn into unique list
+-    all_env_names = set(all_env_names)
++    single_task = env_name is not None
++    if env_name is not None:
++        all_env_names = [env_name]
++    else:
++        all_env_names = []
++        for task_set in task_set_list:
++            all_env_names += TASK_SET_REGISTRY[task_set]
++        all_env_names = sorted(set(all_env_names))
+ 
+     for env_name in all_env_names:
+         this_video_dir = os.path.join(video_dir, "evals", split, env_name)
+         
+         stats_path = os.path.join(this_video_dir, "stats.json")
+         if os.path.exists(stats_path):
++            if embodiedperf:
++                raise FileExistsError(
++                    f"profiling stats path already exists: {stats_path}"
++                )
+             print(f"{env_name} stats already exsits. skipping.")
+             continue
+         horizon = get_task_horizon(env_name)
+         # Create simulation configuration
++        profiler = None
++        if embodiedperf:
++            required = {
++                "embodiedperf_output_dir": embodiedperf_output_dir,
++                "embodiedperf_checkpoint": embodiedperf_checkpoint,
++            }
++            missing = [name for name, value in required.items() if value is None]
++            if missing:
++                raise ValueError(
++                    "missing required EmbodiedPerf argument(s): "
++                    + ", ".join(missing)
++                )
++            if n_envs != 1:
++                raise ValueError("EmbodiedPerf profiling requires --n_envs 1")
++            from embodiedperf.integrations.robocasa import create_profiler
++
++            profiler = create_profiler(
++                output_dir=(embodiedperf_output_dir if single_task
++                            else os.path.join(embodiedperf_output_dir, split, env_name)),
++                model="groot-n1.5-robocasa",
++                checkpoint=embodiedperf_checkpoint,
++                gpu_ids=embodiedperf_gpu_ids,
++                env_name=f"robocasa/{env_name}",
++                split=split,
++                policy_name="groot-n1.5",
++                runtime_mode=embodiedperf_runtime_mode,
++                eval_script="scripts/run_eval.py",
++                sample_interval_s=embodiedperf_sample_interval,
++                metadata={
++                    "seed": seed,
++                    "policy_seed": seed,
++                    "n_action_steps": n_action_steps,
++                },
++            )
++
+         config = SimulationConfig(
+             env_name=f"robocasa/{env_name}",
+             split=split,
+             n_episodes=n_episodes,
+             n_envs=n_envs,
+-            video=VideoConfig(video_dir=this_video_dir),
++            video=VideoConfig(
++                video_dir=None if profiler is not None else this_video_dir
++            ),
+             multistep=MultiStepConfig(
+                 n_action_steps=n_action_steps, max_episode_steps=horizon,
+             ),
++            seed=seed,
+         )
+ 
+         # Run the simulation
+         print(f"Running simulation for {env_name}...")
+         try:
+-            env_name, episode_successes = simulation_client.run_simulation(config)
++            env_name, episode_successes = simulation_client.run_simulation(
++                config, profiler=profiler
++            )
+         except Exception as e:
+             print("Exception!", e)
++            if profiler is not None:
++                raise
+             continue
+ 
+         # Print results
+-        success_rate = np.mean(episode_successes)
++        success_rate = float(np.mean(episode_successes))
+ 
+         print(f"Results for {env_name}:")
+         print(f"Success rate: {success_rate:.2f}")
+ 
++        os.makedirs(this_video_dir, exist_ok=True)
+         with open(stats_path, "w") as f:
+             stats = {
+                 "num_episodes": len(episode_successes),
+@@ -108,6 +185,9 @@ def run_client(host, port, task_set_list, video_dir, split, n_episodes, n_envs,
+             json.dump(stats, f, indent=4)
+         print(f"saved stats to {stats_path}")
+ 
++        if profiler is not None:
++            profiler.finalize()
++
+         print()
+ 
+ 
+@@ -136,8 +216,9 @@ if __name__ == "__main__":
+         type=str,
+         nargs='+',
+         help="Name of the task soup(s)",
+-        required=True,
++        default=[],
+     )
++    parser.add_argument("--env_name", type=str, default=None)
+     parser.add_argument(
+         "--split",
+         type=str,
+@@ -145,6 +226,15 @@ if __name__ == "__main__":
+         choices=["pretrain", "target"],
+         required=True,
+     )
++    parser.add_argument("--seed", type=int, default=None)
++    parser.add_argument("--embodiedperf", action="store_true")
++    parser.add_argument("--embodiedperf_output_dir", type=str, default=None)
++    parser.add_argument("--embodiedperf_checkpoint", type=str, default=None)
++    parser.add_argument("--embodiedperf_gpu_ids", type=int, nargs="+", default=None)
++    parser.add_argument("--embodiedperf_sample_interval", type=float, default=0.05)
++    parser.add_argument(
++        "--embodiedperf_runtime_mode", type=str, default="remote_policy"
++    )
+     parser.add_argument("--port", type=int, help="Port number for the server.", default=5555)
+     parser.add_argument(
+         "--host", type=str, help="Host address for the server.", default="localhost"
+@@ -169,23 +259,38 @@ if __name__ == "__main__":
+             data_config=args.data_config,
+             model_path=args.model_path,
+             embodiment_tag=args.embodiment_tag,
+-            port=args.port
++            port=args.port,
++            seed=args.seed,
+         )
+     elif args.client:
+         run_client(
+             host=args.host,
+             port=args.port,
+             task_set_list=args.task_set,
++            env_name=args.env_name,
+             video_dir=args.video_dir or args.model_path,
+             split=args.split,
+             n_episodes=args.n_episodes,
+             n_envs=args.n_envs,
+-            n_action_steps=args.n_action_steps
++            n_action_steps=args.n_action_steps,
++            seed=args.seed,
++            embodiedperf=args.embodiedperf,
++            embodiedperf_output_dir=args.embodiedperf_output_dir,
++            embodiedperf_checkpoint=args.embodiedperf_checkpoint,
++            embodiedperf_gpu_ids=args.embodiedperf_gpu_ids,
++            embodiedperf_sample_interval=args.embodiedperf_sample_interval,
++            embodiedperf_runtime_mode=args.embodiedperf_runtime_mode,
+         )
+     else:
+         server_thread = threading.Thread(
+             target=run_server,
+-            args=(args.data_config, args.model_path, args.embodiment_tag, args.port),
++            args=(
++                args.data_config,
++                args.model_path,
++                args.embodiment_tag,
++                args.port,
++                args.seed,
++            ),
+             daemon=True
+         )
+         server_thread.start()
+@@ -194,9 +299,17 @@ if __name__ == "__main__":
+             host=args.host,
+             port=args.port,
+             task_set_list=args.task_set,
++            env_name=args.env_name,
+             video_dir=args.video_dir or args.model_path,
+             split=args.split,
+             n_episodes=args.n_episodes,
+             n_envs=args.n_envs,
+-            n_action_steps=args.n_action_steps
+-        )
+\ No newline at end of file
++            n_action_steps=args.n_action_steps,
++            seed=args.seed,
++            embodiedperf=args.embodiedperf,
++            embodiedperf_output_dir=args.embodiedperf_output_dir,
++            embodiedperf_checkpoint=args.embodiedperf_checkpoint,
++            embodiedperf_gpu_ids=args.embodiedperf_gpu_ids,
++            embodiedperf_sample_interval=args.embodiedperf_sample_interval,
++            embodiedperf_runtime_mode=args.embodiedperf_runtime_mode,
++        )

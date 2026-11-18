@@ -1,0 +1,85 @@
+diff --git a/gear_sonic_deploy/scripts/profile_wbc_replay.py b/gear_sonic_deploy/scripts/profile_wbc_replay.py
+new file mode 100644
+index 0000000..b3923cb
+--- /dev/null
++++ b/gear_sonic_deploy/scripts/profile_wbc_replay.py
+@@ -0,0 +1,79 @@
++"""Replay recorded HOMIE or SONIC inputs at 50 Hz with CPU-visible actions."""
++import argparse
++from pathlib import Path
++
++import numpy as np
++
++from embodiedperf.hf import profile_control
++from embodiedperf.integrations.wbc import full_sonic, homie, onnx_session, sonic_decoder
++
++
++def load_policy(args):
++    options = dict(device=args.device, threads=8 if args.device == "cpu" else 1)
++    with np.load(args.inputs) as trace:
++        if args.policy == "homie":
++            observations, modes = trace["observations"], trace["model_ids"]
++            if observations.shape != (len(modes), 1, 516) or not np.isin(modes, [0, 1]).all():
++                raise ValueError("expected one balance/walk ID per 1 x 516 observation")
++            balance = onnx_session(args.balance, **options)
++            walk = onnx_session(args.walk, **options)
++
++            def infer(i):
++                return homie(balance, walk, observations[i], walking=bool(modes[i]))
++
++            return infer, len(modes)
++
++        decoder = onnx_session(args.decoder, **options)
++        if args.policy == "sonic-decoder":
++            observations = trace["decoder"]
++            if observations.shape[1:] != (994,):
++                raise ValueError("expected decoder inputs with shape (frames, 994)")
++            return lambda i: sonic_decoder(decoder, observations[i:i + 1]), len(observations)
++
++        encoder = onnx_session(args.encoder, **options)
++        observations, tails = trace["encoder"], trace["decoder_tail"]
++        if observations.shape != (len(tails), 1751) or tails.shape[1:] != (930,):
++            raise ValueError("expected paired encoder and decoder-tail rows of width 1751 and 930")
++
++        def infer(i):
++            return full_sonic(encoder, decoder, observations[i:i + 1], tails[i:i + 1])
++
++        return infer, len(tails)
++
++
++def main():
++    parser = argparse.ArgumentParser(description=__doc__)
++    parser.add_argument("--inputs", required=True, type=Path)
++    parser.add_argument("--output", required=True, type=Path)
++    parser.add_argument("--device", choices=("cpu", "cuda"), default="cpu")
++    parser.add_argument("--hardware", default="auto", choices=("auto", "thor", "orin", "h100", "cpu"))
++    parser.add_argument("--releases", type=int, default=5000)
++    parser.add_argument("--warmup", type=int, default=500)
++    policies = parser.add_subparsers(dest="policy", required=True)
++    balance_walk = policies.add_parser("homie")
++    balance_walk.add_argument("--balance", type=Path, required=True)
++    balance_walk.add_argument("--walk", type=Path, required=True)
++    for mode in ("sonic-full", "sonic-decoder"):
++        sonic = policies.add_parser(mode)
++        sonic.add_argument("--decoder", type=Path, required=True)
++        if mode == "sonic-full":
++            sonic.add_argument("--encoder", type=Path, required=True)
++    args = parser.parse_args()
++    if min(args.warmup, args.releases) < 1:
++        parser.error("--warmup and --releases must be positive")
++    infer, count = load_policy(args)
++    if not count:
++        parser.error("the input trace is empty")
++
++    def update(slot):
++        return infer(slot % count)
++
++    for slot in range(args.warmup):
++        update(slot)
++    name = f"{args.policy} (ONNX Runtime, {args.device})"
++    profile_control(args.output, update, model=name, releases=args.releases,
++                    hz=50, hardware=args.hardware)
++
++
++if __name__ == "__main__":
++    main()

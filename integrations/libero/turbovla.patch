@@ -1,0 +1,121 @@
+diff --git a/third_party/vla_adapter/vla_adapter/rollout.py b/third_party/vla_adapter/vla_adapter/rollout.py
+index 345fa4f..5875188 100644
+--- a/third_party/vla_adapter/vla_adapter/rollout.py
++++ b/third_party/vla_adapter/vla_adapter/rollout.py
+@@ -12,6 +12,7 @@ from __future__ import annotations
+ 
+ import argparse
+ from collections import deque
++from contextlib import nullcontext
+ from dataclasses import dataclass, fields
+ import json
+ import logging
+@@ -60,6 +61,8 @@ class GenerateConfig:
+     pyopengl_platform: str = "osmesa"
+     osmesa_library: str = ""
+ 
++    embodiedperf: bool = False
++    embodiedperf_gpu_id: int = 0
+     save_video: bool = False
+     video_out_path: str = "outputs/evaluation"
+     result_json_path: str = ""
+@@ -236,6 +239,7 @@ def _run_episode(
+     initial_state: np.ndarray,
+     get_libero_dummy_action,
+     rotate_libero_image,
++    episode_context=None,
+ ) -> tuple[bool, list[np.ndarray], list[list[float]]]:
+     env.reset()
+     obs = env.set_init_state(initial_state)
+@@ -246,31 +250,35 @@ def _run_episode(
+     max_steps = TASK_MAX_STEPS[cfg.task_suite_name]
+ 
+     success = False
+-    for t in range(max_steps + cfg.num_steps_wait):
+-        if t < cfg.num_steps_wait:
+-            obs, _, _, _ = env.step(dummy_action.tolist())
+-            continue
+-
+-        primary = rotate_libero_image(obs["agentview_image"])
+-        wrist = rotate_libero_image(obs["robot0_eye_in_hand_image"])
+-        replay_images.append(np.concatenate([primary, wrist], axis=1))
+-
+-        if not action_queue:
+-            env_actions = policy.predict_env_action_chunk(
+-                primary,
+-                wrist,
+-                task_description,
+-                obs,
+-                execute_steps=cfg.num_open_loop_steps,
+-            )
+-            action_queue.extend(np.asarray(row, dtype=np.float32) for row in env_actions)
+-
+-        action = action_queue.popleft() if action_queue else dummy_action
+-        executed_actions.append(action.tolist())
+-        obs, _, done, _ = env.step(action.tolist())
+-        if done:
+-            success = True
+-            break
++    for _ in range(cfg.num_steps_wait):
++        obs, _, _, _ = env.step(dummy_action.tolist())
++
++    with episode_context if episode_context is not None else nullcontext() as episode:
++        for _ in range(max_steps):
++            primary = rotate_libero_image(obs["agentview_image"])
++            wrist = rotate_libero_image(obs["robot0_eye_in_hand_image"])
++            replay_images.append(np.concatenate([primary, wrist], axis=1))
++
++            if not action_queue:
++                with episode.stage("turbovla", kind="policy_inference") if episode is not None else nullcontext():
++                    env_actions = policy.predict_env_action_chunk(
++                        primary,
++                        wrist,
++                        task_description,
++                        obs,
++                        execute_steps=cfg.num_open_loop_steps,
++                    )
++                action_queue.extend(np.asarray(row, dtype=np.float32) for row in env_actions)
++
++            action = action_queue.popleft() if action_queue else dummy_action
++            executed_actions.append(action.tolist())
++            with episode.stage("step", kind="environment_step") if episode is not None else nullcontext():
++                obs, _, done, _ = env.step(action.tolist())
++            if done:
++                success = True
++                break
++        if episode is not None:
++            episode.finish(success=success, metrics={"steps": len(executed_actions)})
+ 
+     return success, replay_images, executed_actions
+ 
+@@ -355,6 +363,22 @@ def eval_libero(cfg: GenerateConfig) -> float:
+     else:
+         task_ids = list(range(n_tasks))
+ 
++    context = nullcontext()
++    if cfg.embodiedperf:
++        from embodiedperf.integrations.libero import create_profiler
++
++        context = create_profiler(
++            output_dir=_result_path(cfg).parent, model="TurboVLA", checkpoint=cfg.ckpt_path,
++            task_suite=cfg.task_suite_name, policy_name="TurboVLA", runtime_mode="local",
++            eval_script=__file__, gpu_ids=[cfg.embodiedperf_gpu_id],
++        )
++    with context as profiler:
++        return _rollouts(cfg, policy, task_suite, task_ids, set_seed_everywhere,
++                         get_libero_dummy_action, rotate_libero_image, profiler)
++
++
++def _rollouts(cfg, policy, task_suite, task_ids, set_seed_everywhere,
++              get_libero_dummy_action, rotate_libero_image, profiler):
+     summary = {
+         "script": "turbovla_libero_evaluation",
+         "ckpt_path": cfg.ckpt_path,
+@@ -402,6 +426,7 @@ def eval_libero(cfg: GenerateConfig) -> float:
+                     initial_states[episode_idx],
+                     get_libero_dummy_action,
+                     rotate_libero_image,
++                    profiler.episode(f"task-{task_id}/trial-{episode_idx}") if profiler else None,
+                 )
+                 task_episodes += 1
+                 total_episodes += 1

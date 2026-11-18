@@ -1,0 +1,192 @@
+diff --git a/evaluation/evaluator/libero_evaluator.py b/evaluation/evaluator/libero_evaluator.py
+index bd4883e..6378fa6 100644
+--- a/evaluation/evaluator/libero_evaluator.py
++++ b/evaluation/evaluator/libero_evaluator.py
+@@ -2,6 +2,7 @@
+ Libero Environment Evaluator
+ """
+ 
++from contextlib import ExitStack, nullcontext
+ from pathlib import Path
+ from typing import Dict, Any, List
+ import logging
+@@ -171,6 +172,20 @@ class LiberoEvaluator(BaseEvaluator):
+             raise
+     
+     def _run_evaluation_impl(self) -> Dict[str, Any]:
++        context = nullcontext()
++        if self.config.get("embodiedperf", False):
++            from embodiedperf.integrations.libero import create_profiler
++
++            context = create_profiler(
++                output_dir=self.output_structure["base_dir"], model="DM0.5",
++                checkpoint=self.config.get("embodiedperf_checkpoint", "unspecified"),
++                task_suite=self.config.benchmark, policy_name="DM0.5", runtime_mode="http",
++                eval_script=__file__, gpu_ids=[int(self.config.get("embodiedperf_gpu_id", 0))],
++            )
++        with context as profiler:
++            return self._evaluate(profiler)
++
++    def _evaluate(self, profiler):
+         """Implement Libero evaluation logic"""
+         try:
+             # Set random seed
+@@ -229,65 +244,73 @@ class LiberoEvaluator(BaseEvaluator):
+         
+                         logger.info(f"Starting episode {task_episodes+1}...")
+                         
+-                        while steps < max_step + num_steps_wait:
+-                            try:
+-                                # Do nothing in the first few timesteps, wait for objects to fall
+-                                if steps < num_steps_wait:
+-                                    obs, reward, done, info = self.env.step(LIBERO_DUMMY_ACTION)
+-                                    steps += 1
+-                                    continue
++                        episode = None
++                        with ExitStack() as stack:
++                            while steps < max_step + num_steps_wait:
++                                try:
++                                    # Do nothing in the first few timesteps, wait for objects to fall
++                                    if steps < num_steps_wait:
++                                        obs, reward, done, info = self.env.step(LIBERO_DUMMY_ACTION)
++                                        steps += 1
++                                        continue
+                                 
+-                                # Get preprocessed images
+-                                img = np.ascontiguousarray(obs["agentview_image"][::-1, ::-1])
+-                                wrist_img = np.ascontiguousarray(obs["robot0_eye_in_hand_image"][::-1, ::-1])
++                                    if episode is None and profiler is not None:
++                                        episode = stack.enter_context(profiler.episode(f"task-{task_id}/trial-{episode_idx}"))
++
++                                    # Get preprocessed images
++                                    img = np.ascontiguousarray(obs["agentview_image"][::-1, ::-1])
++                                    wrist_img = np.ascontiguousarray(obs["robot0_eye_in_hand_image"][::-1, ::-1])
+                                 
+-                                # Image preprocessing
+-                                img = convert_to_uint8(
+-                                    resize_with_pad(img, LIBERO_ENV_RESOLUTION, LIBERO_ENV_RESOLUTION)
+-                                )
+-                                wrist_img = convert_to_uint8(
+-                                    resize_with_pad(wrist_img, LIBERO_ENV_RESOLUTION, LIBERO_ENV_RESOLUTION)
+-                                )
++                                    # Image preprocessing
++                                    img = convert_to_uint8(
++                                        resize_with_pad(img, LIBERO_ENV_RESOLUTION, LIBERO_ENV_RESOLUTION)
++                                    )
++                                    wrist_img = convert_to_uint8(
++                                        resize_with_pad(wrist_img, LIBERO_ENV_RESOLUTION, LIBERO_ENV_RESOLUTION)
++                                    )
+                                 
+-                                # Save preprocessed images for replay video
+-                                replay_images.append(img)
+-                                observation = dict()
+-                                goal = task_description
+-
+-                                if self.config.get('send_state', False):
+-                                    observation['state'] = np.concatenate([
+-                                        obs['robot0_eef_pos'],
+-                                        _quat2axisangle(obs['robot0_eef_quat']),
+-                                        obs['robot0_gripper_qpos']
+-                                    ])
+-
+-                                images = []
+-                                if self.config.get('send_image', []):
+-                                    if 'image' in self.config['send_image']:
++                                    # Save preprocessed images for replay video
++                                    replay_images.append(img)
++                                    observation = dict()
++                                    goal = task_description
++
++                                    if self.config.get('send_state', False):
++                                        observation['state'] = np.concatenate([
++                                            obs['robot0_eef_pos'],
++                                            _quat2axisangle(obs['robot0_eef_quat']),
++                                            obs['robot0_gripper_qpos']
++                                        ])
++
++                                    images = []
++                                    if self.config.get('send_image', []):
++                                        if 'image' in self.config['send_image']:
++                                            images.append(img)
++                                        if 'wrist_image' in self.config['send_image']:
++                                            images.append(wrist_img)
++                                    if not images:
+                                         images.append(img)
+-                                    if 'wrist_image' in self.config['send_image']:
+-                                        images.append(wrist_img)
+-                                if not images:
+-                                    images.append(img)
+-                                observation['image'] = images
++                                    observation['image'] = images
+                                 
+-                                # Use step method (standard method for LiberoVLAAgent)
+-                                action = self.model.step(observation, goal, episode_first_frame=episode_first_frame)
++                                    # Use step method (standard method for LiberoVLAAgent)
++                                    action = self.model.step(observation, goal, episode_first_frame=episode_first_frame, episode=episode)
+                                 
+-                                # Execute action in environment
+-                                obs, reward, done, info = self.env.step(action)
+-                                if done:
+-                                    success = True
+-                                    task_successes += 1
+-                                    total_successes += 1
+-                                    break
+-                                steps += 1
+-                                episode_first_frame = False
++                                    # Execute action in environment
++                                    with episode.stage("step", kind="environment_step") if episode is not None else nullcontext():
++                                        obs, reward, done, info = self.env.step(action)
++                                    if done:
++                                        success = True
++                                        task_successes += 1
++                                        total_successes += 1
++                                        break
++                                    steps += 1
++                                    episode_first_frame = False
+                                 
+-                            except Exception as e:
+-                                logger.error(f"Caught exception: {e}")
+-                                break
+-                        
++                                except Exception as e:
++                                    logger.error(f"Caught exception: {e}")
++                                    break
++                            if episode is not None:
++                                episode.finish(success=success)
++
+                         episode_time = time.time() - episode_start_time
+                         
+                         # Save episode replay video
+diff --git a/evaluation/policies/libero_vla_agent.py b/evaluation/policies/libero_vla_agent.py
+index df09c32..42d7301 100644
+--- a/evaluation/policies/libero_vla_agent.py
++++ b/evaluation/policies/libero_vla_agent.py
+@@ -2,6 +2,8 @@
+ VLA Agent Implementation for Libero Project
+ """
+ 
++from contextlib import nullcontext
++
+ import numpy as np
+ import cv2
+ import requests
+@@ -29,7 +31,7 @@ class LiberoVLAAgent(BaseVLAAgent):
+         """
+         self.discrete_gripper = config.get('discrete_gripper', True)
+ 
+-    def step(self, obs: dict, goal: str, episode_first_frame: bool=None) -> np.ndarray:
++    def step(self, obs: dict, goal: str, episode_first_frame: bool=None, *, episode=None) -> np.ndarray:
+         """
+         Execute one step of inference
+         
+@@ -42,8 +44,8 @@ class LiberoVLAAgent(BaseVLAAgent):
+         """
+         # If action queue is empty, add new action
+         if len(self.action_queue) == 0:
+-            self._add_new_action(obs, goal, episode_first_frame=episode_first_frame)
+-        
++            with episode.stage("dm05", kind="policy_inference") if episode is not None else nullcontext():
++                self._add_new_action(obs, goal, episode_first_frame=episode_first_frame)
+         # Pop action from queue
+         action = self.action_queue.popleft()
+         self.last_act = action

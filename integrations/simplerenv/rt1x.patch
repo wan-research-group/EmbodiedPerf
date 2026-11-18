@@ -1,0 +1,293 @@
+diff --git a/simpler_env/evaluation/argparse.py b/simpler_env/evaluation/argparse.py
+index d17e4d8..a90b418 100644
+--- a/simpler_env/evaluation/argparse.py
++++ b/simpler_env/evaluation/argparse.py
+@@ -113,6 +113,17 @@ def get_args():
+     parser.add_argument("--logging-dir", type=str, default="./results")
+     parser.add_argument("--tf-memory-limit", type=int, default=3072, help="Tensorflow memory limit")
+     parser.add_argument("--octo-init-rng", type=int, default=0, help="Octo init rng seed")
++    parser.add_argument("--sim-device", type=str, default=None)
++    parser.add_argument("--policy-device-index", type=int, default=None)
++    parser.add_argument("--embodiedperf", action="store_true")
++    parser.add_argument("--embodiedperf-output-dir", type=str, default=None)
++    parser.add_argument("--embodiedperf-model", type=str, default=None)
++    parser.add_argument("--embodiedperf-checkpoint", type=str, default=None)
++    parser.add_argument("--embodiedperf-gpu-ids", type=int, nargs="+", default=None)
++    parser.add_argument("--embodiedperf-sample-interval", type=float, default=0.05)
++    parser.add_argument(
++        "--embodiedperf-runtime-mode", type=str, default="in_process"
++    )
+ 
+     args = parser.parse_args()
+ 
+diff --git a/simpler_env/evaluation/maniskill2_evaluator.py b/simpler_env/evaluation/maniskill2_evaluator.py
+index f1ec3f5..da38b09 100644
+--- a/simpler_env/evaluation/maniskill2_evaluator.py
++++ b/simpler_env/evaluation/maniskill2_evaluator.py
+@@ -3,6 +3,7 @@ Evaluate a model on ManiSkill2 environment.
+ """
+ 
+ import os
++from contextlib import nullcontext
+ 
+ import numpy as np
+ from transforms3d.euler import quat2euler
+@@ -33,8 +34,11 @@ def run_maniskill2_eval_single_episode(
+     max_episode_steps=80,
+     instruction=None,
+     enable_raytracing=False,
++    sim_device=None,
+     additional_env_save_tags=None,
+     logging_dir="./results",
++    profiler=None,
++    episode_index=0,
+ ):
+ 
+     if additional_env_build_kwargs is None:
+@@ -52,6 +56,8 @@ def run_maniskill2_eval_single_episode(
+         camera_cfgs={"add_segmentation": True},
+         rgb_overlay_path=rgb_overlay_path,
+     )
++    if sim_device is not None:
++        kwargs["renderer_kwargs"] = {"device": sim_device}
+     if enable_raytracing:
+         ray_tracing_dict = {"shader_dir": "rt"}
+         ray_tracing_dict.update(additional_env_build_kwargs)
+@@ -84,7 +90,7 @@ def run_maniskill2_eval_single_episode(
+         }
+     obs, _ = env.reset(options=env_reset_options)
+     # for long-horizon environments, we check if the current subtask is the final subtask
+-    is_final_subtask = env.is_final_subtask() 
++    is_final_subtask = env.unwrapped.is_final_subtask()
+ 
+     # Obtain language instruction
+     if instruction is not None:
+@@ -100,44 +106,82 @@ def run_maniskill2_eval_single_episode(
+     predicted_actions = []
+     predicted_terminated, done, truncated = False, False, False
+ 
+-    # Initialize model
++    profile_context = nullcontext(None)
++    if profiler is not None:
++        profile_context = profiler.episode(
++            f"{env_name}/episode_{episode_index:04d}",
++            metadata={"episode_index": episode_index},
++        )
++
+     model.reset(task_description)
++    with profile_context as profile_episode:
++        timestep = 0
++        success = "failure"
+ 
+-    timestep = 0
+-    success = "failure"
+-
+-    # Step the environment
+-    while not (predicted_terminated or truncated):
+-        # step the model; "raw_action" is raw model action output; "action" is the processed action to be sent into maniskill env
+-        raw_action, action = model.step(image, task_description)
+-        predicted_actions.append(raw_action)
+-        predicted_terminated = bool(action["terminate_episode"][0] > 0)
+-        if predicted_terminated:
+-            if not is_final_subtask:
+-                # advance the environment to the next subtask
+-                predicted_terminated = False
+-                env.advance_to_next_subtask()
+-
+-        # step the environment
+-        obs, reward, done, truncated, info = env.step(
+-            np.concatenate([action["world_vector"], action["rot_axangle"], action["gripper"]]),
+-        )
+-        
+-        success = "success" if done else "failure"
+-        new_task_description = env.unwrapped.get_language_instruction()
+-        if new_task_description != task_description:
+-            task_description = new_task_description
+-            print(task_description)
+-        is_final_subtask = env.is_final_subtask()
++        # Step the environment
++        while not (predicted_terminated or truncated):
++            # step the model; "raw_action" is raw model action output; "action" is the processed action to be sent into maniskill env
++            policy_context = (
++                profile_episode.stage("simplerenv_policy", kind="policy_inference")
++                if profile_episode is not None
++                else nullcontext()
++            )
++            with policy_context:
++                raw_action, action = model.step(image, task_description)
++            predicted_actions.append(raw_action)
++            predicted_terminated = bool(action["terminate_episode"][0] > 0)
++            if predicted_terminated:
++                if not is_final_subtask:
++                    # advance the environment to the next subtask
++                    predicted_terminated = False
++                    env.unwrapped.advance_to_next_subtask()
++
++            applied_action = np.concatenate(
++                [action["world_vector"], action["rot_axangle"], action["gripper"]]
++            )
++            if profile_episode is not None:
++                env_context = profile_episode.stage(
++                    "simplerenv_env_step", kind="environment_step"
++                )
++            else:
++                env_context = nullcontext()
++            with env_context:
++                obs, reward, done, truncated, info = env.step(applied_action)
+ 
+-        print(timestep, info)
++            success = "success" if done else "failure"
++            if profile_episode is not None and (predicted_terminated or truncated):
++                timestep += 1
++                break
++            new_task_description = env.unwrapped.get_language_instruction()
++            if new_task_description != task_description:
++                task_description = new_task_description
++                print(task_description)
++            is_final_subtask = env.unwrapped.is_final_subtask()
+ 
+-        image = get_image_from_maniskill2_obs_dict(env, obs, camera_name=obs_camera_name)
+-        images.append(image)
+-        timestep += 1
++            print(timestep, info)
++
++            image = get_image_from_maniskill2_obs_dict(
++                env, obs, camera_name=obs_camera_name
++            )
++            if profiler is None:
++                images.append(image)
++            timestep += 1
++
++        if profile_episode is not None:
++            profile_episode.finish(
++                success=success == "success",
++                metrics={
++                    "env_steps": timestep,
++                    "executed_env_steps": timestep,
++                },
++            )
+ 
+     episode_stats = info.get("episode_stats", {})
+ 
++    if profiler is not None:
++        env.close()
++        return success == "success"
++
+     # save video
+     env_save_name = env_name
+     for k, v in additional_env_build_kwargs.items():
+@@ -172,9 +216,20 @@ def run_maniskill2_eval_single_episode(
+     return success == "success"
+ 
+ 
+-def maniskill2_evaluator(model, args):
++def maniskill2_evaluator(model, args, profiler=None):
+     control_mode = get_robot_control_mode(args.robot, args.policy_model)
+     success_arr = []
++    episode_index = 0
++
++    def run_episode(**kwargs):
++        nonlocal episode_index
++        result = run_maniskill2_eval_single_episode(
++            profiler=profiler,
++            episode_index=episode_index,
++            **kwargs,
++        )
++        episode_index += 1
++        return result
+ 
+     # run inference
+     for robot_init_x in args.robot_init_xs:
+@@ -196,6 +251,7 @@ def maniskill2_evaluator(model, args):
+                     sim_freq=args.sim_freq,
+                     max_episode_steps=args.max_episode_steps,
+                     enable_raytracing=args.enable_raytracing,
++                    sim_device=args.sim_device,
+                     additional_env_save_tags=args.additional_env_save_tags,
+                     obs_camera_name=args.obs_camera_name,
+                     logging_dir=args.logging_dir,
+@@ -204,7 +260,7 @@ def maniskill2_evaluator(model, args):
+                     for obj_init_x in args.obj_init_xs:
+                         for obj_init_y in args.obj_init_ys:
+                             success_arr.append(
+-                                run_maniskill2_eval_single_episode(
++                                run_episode(
+                                     obj_init_x=obj_init_x,
+                                     obj_init_y=obj_init_y,
+                                     **kwargs,
+@@ -212,7 +268,9 @@ def maniskill2_evaluator(model, args):
+                             )
+                 elif args.obj_variation_mode == "episode":
+                     for obj_episode_id in range(args.obj_episode_range[0], args.obj_episode_range[1]):
+-                        success_arr.append(run_maniskill2_eval_single_episode(obj_episode_id=obj_episode_id, **kwargs))
++                        success_arr.append(
++                            run_episode(obj_episode_id=obj_episode_id, **kwargs)
++                        )
+                 else:
+                     raise NotImplementedError()
+ 
+diff --git a/simpler_env/main_inference.py b/simpler_env/main_inference.py
+index 320f268..a9b5b67 100644
+--- a/simpler_env/main_inference.py
++++ b/simpler_env/main_inference.py
+@@ -23,9 +23,15 @@ if __name__ == "__main__":
+     os.environ["XLA_PYTHON_CLIENT_PREALLOCATE"] = "false"
+     gpus = tf.config.list_physical_devices("GPU")
+     if len(gpus) > 0:
++        policy_gpu = gpus[0]
++        if args.policy_device_index is not None:
++            if not 0 <= args.policy_device_index < len(gpus):
++                raise ValueError("policy-device-index must select a visible TensorFlow GPU")
++            policy_gpu = gpus[args.policy_device_index]
++            tf.config.set_visible_devices([policy_gpu], "GPU")
+         # prevent a single tf process from taking up all the GPU memory
+         tf.config.set_logical_device_configuration(
+-            gpus[0],
++            policy_gpu,
+             [tf.config.LogicalDeviceConfiguration(memory_limit=args.tf_memory_limit)],
+         )
+ 
+@@ -57,6 +63,42 @@ if __name__ == "__main__":
+         raise NotImplementedError()
+ 
+     # run real-to-sim evaluation
+-    success_arr = maniskill2_evaluator(model, args)
++    profiler = None
++    if args.embodiedperf:
++        required = {
++            "embodiedperf-output-dir": args.embodiedperf_output_dir,
++            "embodiedperf-model": args.embodiedperf_model,
++            "embodiedperf-checkpoint": args.embodiedperf_checkpoint,
++        }
++        missing = [name for name, value in required.items() if value is None]
++        if missing:
++            raise ValueError(
++                "missing required EmbodiedPerf argument(s): " + ", ".join(missing)
++            )
++        from embodiedperf.integrations.simplerenv import create_profiler
++
++        profiler = create_profiler(
++            output_dir=args.embodiedperf_output_dir,
++            model=args.embodiedperf_model,
++            checkpoint=args.embodiedperf_checkpoint,
++            gpu_ids=args.embodiedperf_gpu_ids,
++            env_name=args.env_name,
++            policy_name=args.policy_model,
++            policy_setup=args.policy_setup,
++            runtime_mode=args.embodiedperf_runtime_mode,
++            eval_script="simpler_env/main_inference.py",
++            sample_interval_s=args.embodiedperf_sample_interval,
++            metadata={
++                "scene_name": args.scene_name,
++                "obj_variation_mode": args.obj_variation_mode,
++                "obj_episode_range": args.obj_episode_range,
++                "sim_device": args.sim_device,
++                "policy_device_index": args.policy_device_index,
++            },
++        )
++
++    success_arr = maniskill2_evaluator(model, args, profiler=profiler)
+     print(args)
+     print(" " * 10, "Average success", np.mean(success_arr))
++    if profiler is not None:
++        profiler.finalize()

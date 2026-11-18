@@ -1,0 +1,65 @@
+diff --git a/experiments/robotwin/evaluation/model2robotwin_interface.py b/experiments/robotwin/evaluation/model2robotwin_interface.py
+index cf26e0c..22b1bef 100644
+--- a/experiments/robotwin/evaluation/model2robotwin_interface.py
++++ b/experiments/robotwin/evaluation/model2robotwin_interface.py
+@@ -1,4 +1,5 @@
+ from collections import deque
++from contextlib import nullcontext
+ from pathlib import Path
+ from typing import Dict, Optional
+ 
+@@ -116,6 +117,7 @@ class ModelClient:
+         self,
+         example: dict,
+         step: int = 0,
++        episode=None,
+     ) -> np.ndarray:
+         state = example.get("state", None)
+         state_for_action_mode = None
+@@ -159,7 +161,13 @@ class ModelClient:
+         }
+ 
+         # Temporal ensemble needs a fresh, overlapping chunk at every environment step.
+-        if self.action_ensemble or step % self.exec_horizon == 0 or self.raw_actions is None:
++        dispatch = self.action_ensemble or step % self.exec_horizon == 0 or self.raw_actions is None
++        stage = episode.stage("turbovla", kind="policy_inference") if episode is not None and dispatch else nullcontext()
++        with stage:
++            return self._select_action(vla_input, state_for_action_mode, step, dispatch)
++
++    def _select_action(self, vla_input, state_for_action_mode, step, dispatch):
++        if dispatch:
+             response = self.client.predict_action(vla_input)
+             try:
+                 normalized_actions = response["data"]["normalized_actions"]  # B, chunk, D
+@@ -474,7 +482,7 @@ def eval(TASK_ENV, model, observation):
+         "state": state,  # Required for delta/rel action modes
+     }
+ 
+-    action = model.step(example, step=TASK_ENV.take_action_cnt)
++    action = model.step(example, step=TASK_ENV.take_action_cnt, episode=getattr(TASK_ENV, "embodiedperf_episode", None))
+ 
+     # Execute action
+     TASK_ENV.take_action(action)
+diff --git a/scripts/robotwin/eval_task.sh b/scripts/robotwin/eval_task.sh
+index ed7e6fa..2662f2b 100644
+--- a/scripts/robotwin/eval_task.sh
++++ b/scripts/robotwin/eval_task.sh
+@@ -67,6 +67,11 @@ echo "task_config: ${task_config}"
+ echo "ckpt_setting: ${ckpt_setting}"
+ echo "policy_port: ${policy_port}"
+ 
++profile_args=()
++if [[ "${EMBODIEDPERF:-0}" == "1" ]]; then
++    profile_args=(--embodiedperf True --embodiedperf_model TurboVLA --embodiedperf_checkpoint "${policy_ckpt_path}")
++fi
++
+ PYTHONWARNINGS=ignore::UserWarning \
+ "${robotwin_python}" script/eval_policy.py --config "${runtime_deploy_policy}" \
+     --overrides \
+@@ -75,4 +80,5 @@ PYTHONWARNINGS=ignore::UserWarning \
+     --task_config "${task_config}" \
+     --ckpt_setting "${ckpt_setting}" \
+     --seed "${seed}" \
+-    --policy_name "${policy_name}"
++    --policy_name "${policy_name}" \
++    "${profile_args[@]}"

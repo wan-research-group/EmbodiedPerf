@@ -184,16 +184,7 @@ with Profiler(config) as profiler:
             episode.finish(success=success)                          # 1. evaluator's outcome
 ```
 
-That is the whole integration, and the existing ones show how little there is to write.
-
-| To add | You write | Existing example |
-| --- | --- | --- |
-| A policy, on a benchmark that is already hooked | Hook 2 only: one `episode.stage(..., kind="policy_inference")` around the inference call | TurboVLA on RoboTwin, **17 added lines** |
-| A benchmark or an evaluator | Hooks 1 and 2: a profiler for the run, `profiler.episode()` around each rollout, and `episode.finish(success=...)` at the evaluator's outcome | The four benchmark helpers, **13 or 14 lines each**. The other manipulation patches add 45 to 211 lines |
-| A periodic controller | One `update(slot)` function for `profile_control()` | HOMIE and SONIC, **one new file of 79 lines**. Metatron, one of 90 lines |
-| A platform | Hook 3: its NVML device ids, or the labels of its power rails on a Jetson board, in `ProfilerConfig` | H100, Jetson Thor and Jetson Orin are built in through `hardware_options()` |
-
-The fastest start is to copy a complete example that runs as it is, [`examples/minimal_policy.py`](examples/minimal_policy.py) for a policy or a benchmark and [`examples/minimal_control.py`](examples/minimal_control.py) for a controller, and replace the stand-in with your own code. [integrations/README.md](integrations/README.md#adding-a-policy-or-a-benchmark) walks through each case, and the [contract](#measurement-contract) defines what each metric covers.
+That is the whole integration.
 
 ## Usage
 

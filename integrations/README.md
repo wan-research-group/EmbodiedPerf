@@ -49,3 +49,64 @@ python -m deployment.profile_metatron_replay --checkpoint data/pretrained_models
 ```
 
 HOMIE reads `observations[N,1,516]` and the recorded `model_ids[N]` (0 for balance, 1 for walk). Full SONIC reads paired `encoder[N,1751]` and `decoder_tail[N,930]` arrays. For prepared decoder inputs, use `sonic-decoder --decoder model_decoder.onnx` with an NPZ containing `decoder[N,994]`. Native Metatron reads the recorded JSON list keyed by the actor's input names. Its ONNX mode takes `--onnx`, an NPZ keyed by graph input names with a leading frame axis, and `--action-output` if the graph's action output has a different name from `actions`.
+
+## Adding a policy or a benchmark
+
+A workload that is not listed above needs the same hooks as the listed ones. [`examples/minimal_policy.py`](../examples/minimal_policy.py) and [`examples/minimal_control.py`](../examples/minimal_control.py) run each pattern end to end with a stand-in policy.
+
+### A policy on a benchmark that is already hooked
+
+The benchmark's patch already opens each episode and reports its outcome. Wrap the policy's inference call in one request stage, and end the stage when the actions are on the CPU.
+
+```python
+with episode.stage("my-policy", kind="policy_inference"):
+    actions = policy.infer(observation)["actions"]
+```
+
+The [TurboVLA client patch](robotwin/turbovla.patch) for RoboTwin is this change. It adds 17 lines and reads the episode that the shared rollout hook stores on the task environment.
+
+- Mark a call only when it runs inference. A step that reuses a cached action chunk is not a request.
+- For an asynchronous backend, wait for the output inside the stage. For RPC, time the request at the client.
+- Leave the policy's own preprocessing, action post-processing and observation history as upstream has them.
+
+### A benchmark or an evaluator
+
+Create one profiler for the run, open one episode per rollout, and report the evaluator's own outcome.
+
+```python
+from embodiedperf.integrations import evaluator_profiler
+
+profiler = evaluator_profiler("MyBenchmark", {"task_suite": suite, "policy_name": name},
+                              output_dir=save_dir, model=name, checkpoint=checkpoint)
+for trial in trials:
+    observation = env.reset()                      # reset and warm-up stay outside
+    with profiler.episode(trial.name, metadata={"task_id": trial.task}) as episode:
+        success = rollout(env, policy, observation, episode)
+        episode.finish(success=bool(success))      # every attempt, failed ones included
+report = profiler.finalize()
+```
+
+`evaluator_profiler` selects the energy scope with `hardware="auto"` and writes under `save_dir/embodiedperf`. The helpers in `embodiedperf.integrations` for LIBERO, RoboTwin, RoboCasa and SimplerEnv are 13 or 14 lines each and only name the benchmark and its identity fields. Pass the episode to the code that calls the policy, as the [RoboTwin rollout patch](robotwin/pi05.patch) does through the task environment.
+
+- Keep the tasks, the episodes, the success criterion and the action timing of the upstream evaluator.
+- Give each episode a `task_id` in its metadata so the summary can count tasks.
+- Use a fresh output directory for each run.
+
+### Task latency and energy on the target hardware
+
+Record the successful episodes of the simulation run, then replay them with `embodiedperf.replay.replay_episode`. One `ReplayStep` holds the observation before an action, the physical duration of that action, and whether a policy call was dispatched before it. Put `source_successes` and `source_attempts` in the profiler's metadata so the summary reports the success rate of the simulation run.
+
+### A periodic controller
+
+Load and warm the controller, then pass one update function to `profile_control`.
+
+```python
+from embodiedperf.hf import profile_control
+
+def update(slot):
+    return controller.infer(inputs[slot % len(inputs)])   # output on the CPU
+
+summary = profile_control("run/my-controller", update, model="my-controller", releases=5000, hz=50)
+```
+
+The [HOMIE and SONIC entry point](wbc/homie-sonic.patch) and the [Metatron entry point](wbc/metatron.patch) are this pattern with argument parsing and input loading. For co-execution, run `run_periodic` in each policy process and hold `record_workers` in the launcher, as the top-level README shows.

@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 466" width="1200" height="466" role="img" aria-labelledby="t d">
+<title id="t">Sim-for-real replay</title>
+<desc id="d">Top: a simulation run, where policy calls alternate with simulator steps and the evaluator decides success. Three things carry over: the observations are replayed into the same policy, the executed actions set the wait after each call, and the success rate is reported from the simulation run. Bottom: the replay on the target hardware, where each call is followed by a wait that lasts the physical duration of the executed actions. Task latency and task energy span the calls and waits.</desc>
+<style>
+text{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans',Helvetica,Arial,sans-serif}
+.mono{font-family:ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,'Liberation Mono',monospace}
+.b{font-weight:600}.xb{font-weight:800}
+.fg{fill:#1f2328}.fg2{fill:#3d444d}.mut{fill:#59636e}
+.bluet{fill:#0a5bd3}.redt{fill:#cf222e}.tealt{fill:#0e8a83}
+.onblue{fill:#fff}.onorange{fill:#2b1600}.ongrey{fill:#4b535d}
+.blue{fill:#2f6fd6}.orange{fill:#f08a2e}.grey{fill:#d3dae1}
+.fgf{fill:#1f2328}.soft{fill:#eef1f4;stroke:#d1d9e0;stroke-width:1.5}
+.ln{fill:none;stroke:#1f2328;stroke-width:1.75}
+.lnm{fill:none;stroke:#59636e;stroke-width:1.5}
+.rule{fill:none;stroke:#c8d1da;stroke-width:1.25}
+.dash{fill:none;stroke:#59636e;stroke-width:1.5;stroke-dasharray:5 5}
+.redl{fill:none;stroke:#cf222e;stroke-width:2}
+.dot{fill:#1f2328}
+</style>
+<defs><marker id="ad" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto"><path class="dot" d="M0 0L10 5L0 10Z"/></marker></defs>
+<text x="40" y="32" font-size="24"><tspan class="fg b">Simulation run</tspan><tspan class="mut" dx="12" font-size="20">the evaluator decides success; wall clock includes physics and rendering</tspan></text>
+<rect class="blue" x="41.5" y="54" width="75" height="46" rx="6"/>
+<text class="onblue b" x="79" y="84.5" font-size="21.5" text-anchor="middle">call</text>
+<rect class="grey" x="119.5" y="54" width="281" height="46" rx="6"/>
+<text class="ongrey" x="260" y="84" font-size="20" text-anchor="middle">simulator steps</text>
+<rect class="blue" x="403.5" y="54" width="75" height="46" rx="6"/>
+<text class="onblue b" x="441" y="84.5" font-size="21.5" text-anchor="middle">call</text>
+<rect class="grey" x="481.5" y="54" width="233" height="46" rx="6"/>
+<text class="ongrey" x="598" y="84" font-size="20" text-anchor="middle">simulator steps</text>
+<rect class="blue" x="717.5" y="54" width="75" height="46" rx="6"/>
+<text class="onblue b" x="755" y="84.5" font-size="21.5" text-anchor="middle">call</text>
+<rect class="grey" x="795.5" y="54" width="363" height="46" rx="6"/>
+<text class="ongrey" x="977" y="84" font-size="20" text-anchor="middle">simulator steps</text>
+<line class="ln" x1="52" y1="112" x2="52" y2="180" marker-end="url(#ad)"/>
+<text class="fg b" x="74" y="140" font-size="21.5">Observations</text>
+<text class="mut" x="74" y="168" font-size="19.5">replayed into the same policy</text>
+<line class="ln" x1="432" y1="112" x2="432" y2="180" marker-end="url(#ad)"/>
+<text class="fg b" x="454" y="140" font-size="21.5">Executed actions</text>
+<text class="mut" x="454" y="168" font-size="19.5">set the wait after each call</text>
+<line class="ln" x1="812" y1="112" x2="812" y2="180" marker-end="url(#ad)"/>
+<text class="fg b" x="834" y="140" font-size="21.5">Success rate</text>
+<text class="mut" x="834" y="168" font-size="19.5">reported from this run</text>
+<text x="40" y="226" font-size="24"><tspan class="fg b">Sim-for-real replay</tspan><tspan class="mut" dx="12" font-size="20">successful episodes again, on the target hardware, at the robot's pace</tspan></text>
+<rect class="blue" x="41.5" y="296" width="107" height="46" rx="6"/>
+<text class="onblue b" x="95" y="326.5" font-size="21.5" text-anchor="middle">call</text>
+<rect class="orange" x="151.5" y="296" width="187" height="46" rx="6"/>
+<text class="onorange b" x="245" y="326.5" font-size="21.5" text-anchor="middle">actions</text>
+<rect class="blue" x="341.5" y="296" width="107" height="46" rx="6"/>
+<text class="onblue b" x="395" y="326.5" font-size="21.5" text-anchor="middle">call</text>
+<rect class="orange" x="451.5" y="296" width="187" height="46" rx="6"/>
+<text class="onorange b" x="545" y="326.5" font-size="21.5" text-anchor="middle">actions</text>
+<rect class="blue" x="641.5" y="296" width="107" height="46" rx="6"/>
+<text class="onblue b" x="695" y="326.5" font-size="21.5" text-anchor="middle">call</text>
+<rect class="orange" x="751.5" y="296" width="187" height="46" rx="6"/>
+<text class="onorange b" x="845" y="326.5" font-size="21.5" text-anchor="middle">actions</text>
+<path class="ln" d="M41.5 291V282H938.5V291"/>
+<text class="fg" x="490" y="269" font-size="21.5" text-anchor="middle"><tspan class="b">task latency</tspan> and <tspan class="b">task energy</tspan>: calls and action waits, no simulator time</text>
+<path class="ln" d="M151.5 347V356H338.5V347"/>
+<text class="fg" x="151.5" y="386" font-size="21.5">each wait lasts the <tspan class="b">physical duration</tspan> of the executed actions</text>
+<line class="rule" x1="40" y1="410" x2="1160" y2="410"/>
+<text class="fg2" x="40" y="444" font-size="19.5">Real-robot execution uses the same hooks inside the robot's own feedback loop.</text>
+</svg>

@@ -18,6 +18,7 @@ text{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans',Helveti
 .box{fill:#eef1f4;stroke:#d1d9e0;stroke-width:1.5}
 .bar{fill:#2f6fd6}
 .dot{fill:#1f2328}
+.badge{fill:#1f2328}.onbadge{fill:#f6f8fa}
 </style>
 <defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto"><path class="dot" d="M0 0L10 5L0 10Z"/></marker></defs>
 <text class="mut" x="40" y="27" font-size="19.5">Existing evaluation stack</text>
@@ -26,7 +27,9 @@ text{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans',Helveti
 <text class="mut" x="185" y="110" font-size="19" text-anchor="middle">reset, rollout, success</text>
 <line class="ln" x1="86" y1="130" x2="86" y2="246"/>
 <circle class="dot" cx="86" cy="130" r="5"/>
-<text class="fg b" x="104" y="166" font-size="21.5">episode hooks</text>
+<circle class="badge" cx="116" cy="158.5" r="11.5"/>
+<text class="onbadge b" x="116" y="164.1" font-size="16" text-anchor="middle">1</text>
+<text class="fg b" x="136" y="166" font-size="21.5">episode hooks</text>
 <text class="mono mut" x="104" y="194" font-size="17.5">profiler.episode()</text>
 <text class="mono mut" x="104" y="219" font-size="17.5">episode.finish()</text>
 <rect class="box" x="350" y="44" width="290" height="86" rx="10"/>
@@ -34,7 +37,9 @@ text{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans',Helveti
 <text class="mut" x="495" y="110" font-size="19" text-anchor="middle">inference, action chunk</text>
 <line class="ln" x1="396" y1="130" x2="396" y2="246"/>
 <circle class="dot" cx="396" cy="130" r="5"/>
-<text class="fg b" x="414" y="166" font-size="21.5">call hooks</text>
+<circle class="badge" cx="426" cy="158.5" r="11.5"/>
+<text class="onbadge b" x="426" y="164.1" font-size="16" text-anchor="middle">2</text>
+<text class="fg b" x="446" y="166" font-size="21.5">call hooks</text>
 <text class="mono mut" x="414" y="194" font-size="17.5">episode.stage()</text>
 <text class="mono mut" x="414" y="219" font-size="17.5">run_periodic()</text>
 <rect class="box" x="660" y="44" width="290" height="86" rx="10"/>
@@ -42,7 +47,9 @@ text{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans',Helveti
 <text class="mut" x="805" y="110" font-size="19" text-anchor="middle">H100, Jetson Thor, Orin</text>
 <line class="ln" x1="706" y1="130" x2="706" y2="246"/>
 <circle class="dot" cx="706" cy="130" r="5"/>
-<text class="fg b" x="724" y="166" font-size="21.5">collectors</text>
+<circle class="badge" cx="736" cy="158.5" r="11.5"/>
+<text class="onbadge b" x="736" y="164.1" font-size="16" text-anchor="middle">3</text>
+<text class="fg b" x="756" y="166" font-size="21.5">collectors</text>
 <text class="mono mut" x="724" y="194" font-size="17.5">hardware_options()</text>
 <text class="mut" x="724" y="219" font-size="18.5">NVML, power rails</text>
 <rect class="bar" x="40" y="246" width="910" height="56" rx="10"/>

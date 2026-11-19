@@ -26,11 +26,11 @@
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-2f6fd6?style=flat-square"></a>
 </p>
 
-The efficiency of an embodied AI policy is usually reported as the latency of one inference call. A robot task costs more than that call. The robot also spends time executing actions, simulator wall clock is not robot time, and a controller that shares its GPU with a larger policy waits in ways that no standalone test shows.
+**EmbodiedPerf** is a benchmark suite and methodology for **measuring, understanding, and optimizing the execution efficiency of embodied AI systems**. Its **unified measurement contract** makes results comparable across tasks, policies, runtimes, and hardware, reporting inference latency, control response time, and task-level latency and energy alongside task outcomes. The benchmark covers manipulation, whole-body control, and their co-execution on server and onboard platforms.
 
-**EmbodiedPerf** is a benchmark suite for the efficiency of embodied AI policies. One measurement contract reports request latency, task latency and task energy together with the task outcome. It covers manipulation policies, whole-body controllers, and both running together on one GPU, on H100, Jetson Thor and Jetson Orin. **Policy Backbone** is a runtime built on what the benchmark shows. It coordinates a high-level policy and a controller on a shared GPU, and lowers the controller's P99 response time by up to 5.8×.
+Systematic characterization across this benchmark space reveals how action execution, computational bottlenecks, power management, and GPU interference shape task efficiency and control responsiveness. These findings guide two applications: an **analytical performance model** that connects operator- and inference-level costs to task latency and energy, and **Policy Backbone**, a runtime that coordinates high-level policies and low-level controllers on a shared GPU. Relative to uncoordinated co-execution on the same backends, Policy Backbone reduces control P99 response time by up to **5.8× on Jetson Thor**.
 
-This repository holds the profiling SDK, the evaluator hooks, runnable examples, and the core of the Policy Backbone runtime.
+This repository provides the profiling SDK, evaluator integrations, examples, and the core Policy Backbone runtime.
 
 ## Why EmbodiedPerf
 
@@ -38,15 +38,19 @@ This repository holds the profiling SDK, the evaluator hooks, runnable examples,
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/why-dark.svg">
     <source media="(prefers-color-scheme: light)" srcset="assets/why-light.svg">
-    <img alt="Four results. One contract: the same π₀.₅ runs on RoboTwin give 5.57 kJ per task as a mean over successful episodes and 27.94 kJ when all attempts are divided by successes. Sim-for-real replay: TurboVLA takes 4.59× as long as Fast-WAM by simulator wall clock and about 6% less by replay. Low overhead: the sampler changes the median control response time by 1.6% and uses 4.0–4.9% of one CPU core. Interference-aware: SONIC next to a high-level policy on Jetson Thor has a 2.79 ms median and a 21.9 ms P99 control response time." src="assets/why-light.svg" width="100%">
+    <img alt="Four results. One contract: the same π₀.₅ runs on RoboTwin give 5.57 kJ per task as a mean over successful episodes and 27.94 kJ when all attempts are divided by successes. Sim-for-real replay: TurboVLA takes 4.59× as long as Fast-WAM by simulator wall clock and about 6% less by replay. Low overhead: the sampler changes the median control response time by 1.6% and uses 4.0–4.9% of one CPU core. Interference-aware: SONIC next to a high-level policy on Jetson Thor has a 21.9 ms P99 control response time when uncoordinated and 4.4 ms with Policy Backbone." src="assets/why-light.svg" width="100%">
   </picture>
 </p>
 
-- **One measurement contract.** It fixes what a request, a task and an energy window are, how results are aggregated, and what a run may change. Results from different policies, runtimes and platforms can then be compared. [The contract](#measurement-contract)
-- **Sim-for-real replay.** Observations recorded in simulation are replayed through the policy on the target hardware, and each call is followed by a wait that lasts the physical duration of the executed actions. Task latency and energy then count inference and action time, and leave out simulation and rendering. [How it maps](#sim-for-real-replay)
-- **Low overhead.** Request timing is a pair of timestamps taken in the evaluator process. Resource sampling runs in a separate process, and a native sampler covers control workloads at 1 kHz.
-- **Interference-aware.** Periodic control is timed from each scheduled release, alone or next to a high-level policy, so the time a controller waits for a shared GPU is counted. Late and skipped releases are reported.
-- **Built to extend.** A policy on a benchmark that is already hooked needs one wrapped inference call, and a new benchmark needs three hooks around its rollout loop. [Add a workload](#add-your-own-policy-or-benchmark)
+- **Comparable measurements.** A unified measurement contract standardizes timing and energy boundaries, execution conditions, and aggregation rules, enabling meaningful efficiency comparisons across policies, runtimes, and hardware platforms. [Measurement contract](#measurement-contract)
+
+- **Standardized tasks, realistic execution costs.** EmbodiedPerf leverages established simulation benchmarks for standardized task evaluation, while sim-for-real replay measures policy execution on target hardware with timing that accounts for the physical duration of robot actions. [Sim-for-real replay](#sim-for-real-replay)
+
+- **Interference-aware profiling.** EmbodiedPerf measures high-level policies and periodic controllers both in isolation and during shared-GPU co-execution. It captures scheduling delays, tail response times, and missed control deadlines that standalone inference benchmarks overlook.
+
+- **Low-overhead measurement.** Lightweight request instrumentation and separate resource samplers minimize measurement interference. A native sampler supports 1 kHz control profiling, with only 1.6% median response-time perturbation in validation.
+
+- **Easy integration and extensibility.** EmbodiedPerf integrates with existing policy and benchmark workflows through lightweight profiling hooks, without modifying policy implementations or task definitions. New policies, benchmarks, and hardware platforms can be added with minimal integration effort. [Add a workload](#add-your-own-policy-or-benchmark)
 
 ## Policy Backbone
 
@@ -58,7 +62,7 @@ This repository holds the profiling SDK, the evaluator hooks, runnable examples,
   </picture>
 </p>
 
-Policy Backbone runs one periodic control update as a compiled plan on a shared GPU. Control priority in one execution domain removes the time-slice wait, and a single submission removes the host round trip between encoder and decoder. The timelines above are schematic.
+Policy Backbone runs one periodic control update as a compiled plan on a shared GPU. Control priority in one execution domain removes the time-slice wait, and a single submission removes the host round trip between encoder and decoder.
 
 With Policy Backbone, a controller that shares the GPU with a high-level policy responds faster at the tail on every tested policy pair.
 
@@ -68,9 +72,7 @@ With Policy Backbone, a controller that shares the GPU with a high-level policy 
 | H100 | 1.4× to 3.0× lower |
 | Jetson Orin | 1.5× to 2.8× lower |
 
-The baseline is uncoordinated co-execution of the same policies on the same backends.
-
-[`policy_backbone/`](policy_backbone/README.md) holds the backend-independent part of the runtime, the plan compiler and the native executor. It is built separately from the Python package. Adapters for specific policies are not part of this repository.
+[`policy_backbone/`](policy_backbone/README.md) holds the backend-independent part of the runtime, the plan compiler and the native executor.
 
 ## Measurement contract
 
@@ -90,27 +92,6 @@ The baseline is uncoordinated co-execution of the same policies on the same back
 | Task energy | The same episode, in the energy scope of the platform | Mean over successful episodes |
 | Success rate | The evaluator's own success criterion | Successes over measured attempts |
 
-The contract also says what a result may change. A result keeps the first column fixed, declares its choices in the second, and does none of the third.
-
-| Fixed | Free, and declared | Not allowed |
-| --- | --- | --- |
-| Tasks and episodes | Runtime and compilation mode | Changing a task, its success criterion or its action timing |
-| Replayed observations | CPU or GPU placement | Dropping failed episodes from the success rate |
-| Policy weights | Clock and power settings | Omitting skipped or late control requests |
-| Action durations and control period | Co-execution scheduling | |
-
-An optimization that changes a policy's inference configuration, such as its denoising steps or its executed horizon, is reported with its own success rate.
-
-The energy scope depends on the platform.
-
-| Platform | Energy scope |
-| --- | --- |
-| H100 | NVML counter differences on the selected physical policy GPU. `gpu_ids` selects the device independently of the simulator. |
-| Jetson Thor | The VIN board input. |
-| Jetson Orin | Module energy, the sum of VDD_GPU_SOC, VDD_CPU_CV and VIN_SYS_5V0. |
-
-`hardware_options("auto")` reads the Jetson board model.
-
 ## Sim-for-real replay
 
 <p align="center">
@@ -123,13 +104,13 @@ The energy scope depends on the platform.
 
 The same hooks measure a workload in three execution modes.
 
-| Mode | What runs | What it gives |
+| Mode | What runs | Why it matters |
 | --- | --- | --- |
-| Simulation | The policy and the simulator loop, on the wall clock | Success rates, and the cost of simulated evaluation |
-| Sim-for-real replay | Recorded observations through the policy on the target hardware, paced by physical action durations and the control period | Task latency and task energy on the robot's time base, without a robot |
-| Real robot | The policy inside the robot's own feedback loop | Task latency, energy and success on the robot |
+| Simulation | The policy and the simulator loop, on the wall clock | Established benchmarks define their tasks and success criteria in simulation, so task outcomes are standardized and repeatable. It also measures the cost of simulated evaluation and reinforcement-learning rollouts. |
+| Sim-for-real replay | Recorded observations through the policy on the target hardware, paced by physical action durations and the control period | Simulator wall clock counts simulation and rendering instead of the physical time that actions take. Replay gives task latency and energy on the target hardware with physical action timing, and needs no robot. |
+| [Real robot](#real-robot-evaluation) | The policy inside the robot's own feedback loop | On a robot, a delay changes the observations that follow, which recorded observations cannot show. This mode measures task latency, energy and success in the closed loop. |
 
-`replay_episode` runs the real policy on preloaded successful trajectories. Each recorded action has a physical duration and a dispatch flag. The first dispatch starts the task and the last action ends it. Supply `source_successes` and `source_attempts` in the profiler's run metadata to report the original simulation success rate.
+`replay_episode` runs the real policy on preloaded successful trajectories. Each recorded action has a physical duration and a dispatch flag. The first dispatch starts the task and the last action ends it.
 
 ```python
 from embodiedperf import Profiler, ProfilerConfig
@@ -148,6 +129,16 @@ config = ProfilerConfig(output_dir="replay", benchmark="RoboTwin", model="pi0.5"
 with Profiler(config) as profiler:
     replay_episode(profiler, "trial-0", steps, lambda obs: policy.infer(obs)["actions"])
 ```
+
+## Real-robot evaluation
+
+<p align="center">
+  <img alt="A Franka arm grips a green cube resting on the table, before lifting." src="assets/real-robot-start.jpg" width="49%">
+  <img alt="The same arm holds the green cube above the table, after lifting." src="assets/real-robot-end.jpg" width="49%">
+</p>
+<p align="center"><sub>π₀.₅ drives a Franka arm through "pick up the green cube": before lifting (left) and after lifting (right).</sub></p>
+
+The same hooks measure a policy inside a physical robot's feedback loop. In this run π₀.₅ executes on an RTX 5090 host and drives a Franka arm through the task "pick up the green cube".
 
 ## Quick start
 
@@ -178,20 +169,37 @@ The first runs episodes of policy calls and actions with a task outcome. The sec
   </picture>
 </p>
 
-A workload outside the coverage table needs the three hooks above. The policy and the evaluator keep their own code paths, and the existing integrations show how much there is to write.
+**Three hooks attach EmbodiedPerf to an evaluation stack that already exists.** They are context managers placed around the evaluator's rollout loop and the policy's inference call, so the policy implementation, the task definition and the success criterion do not change.
 
-| To add | Write | Existing example |
+```python
+config = ProfilerConfig(output_dir="run", benchmark="MyBenchmark", model="my-policy",
+                        **hardware_options("auto"))                  # 3. collectors
+with Profiler(config) as profiler:
+    for trial in trials:
+        with profiler.episode(trial.name) as episode:                # 1. episode hook
+            ...                                                      #    your rollout loop
+            with episode.stage("policy", kind="policy_inference"):   # 2. call hook
+                actions = policy.infer(observation)
+            ...
+            episode.finish(success=success)                          # 1. evaluator's outcome
+```
+
+That is the whole integration, and the existing ones show how little there is to write.
+
+| To add | You write | Existing example |
 | --- | --- | --- |
-| A policy, on a benchmark that is already hooked | One `episode.stage(..., kind="policy_inference")` around the inference call | TurboVLA on RoboTwin, a patch with 17 added lines |
-| A benchmark or an evaluator | A profiler for the run, `profiler.episode()` around each rollout, and `episode.finish(success=...)` at the evaluator's outcome | The four benchmark helpers are 13 or 14 lines each, and the other manipulation patches add 45 to 211 lines |
-| A periodic controller | One `update(slot)` function for `profile_control()` | The HOMIE and SONIC entry point is one new file of 79 lines, and the Metatron one is 90 lines |
-| A platform | The labels of its power rails on a Jetson board, or its NVML device ids, in `ProfilerConfig` | H100, Jetson Thor and Jetson Orin through `hardware_options()` |
+| A policy, on a benchmark that is already hooked | Hook 2 only: one `episode.stage(..., kind="policy_inference")` around the inference call | TurboVLA on RoboTwin, **17 added lines** |
+| A benchmark or an evaluator | Hooks 1 and 2: a profiler for the run, `profiler.episode()` around each rollout, and `episode.finish(success=...)` at the evaluator's outcome | The four benchmark helpers, **13 or 14 lines each**. The other manipulation patches add 45 to 211 lines |
+| A periodic controller | One `update(slot)` function for `profile_control()` | HOMIE and SONIC, **one new file of 79 lines**. Metatron, one of 90 lines |
+| A platform | Hook 3: its NVML device ids, or the labels of its power rails on a Jetson board, in `ProfilerConfig` | H100, Jetson Thor and Jetson Orin are built in through `hardware_options()` |
 
-[`examples/minimal_policy.py`](examples/minimal_policy.py) and [`examples/minimal_control.py`](examples/minimal_control.py) are complete templates for the first three rows. [integrations/README.md](integrations/README.md#adding-a-policy-or-a-benchmark) walks through each case, and the [contract](#measurement-contract) lists what an integration has to keep fixed.
+The fastest start is to copy a complete example that runs as it is, [`examples/minimal_policy.py`](examples/minimal_policy.py) for a policy or a benchmark and [`examples/minimal_control.py`](examples/minimal_control.py) for a controller, and replace the stand-in with your own code. [integrations/README.md](integrations/README.md#adding-a-policy-or-a-benchmark) walks through each case, and the [contract](#measurement-contract) defines what each metric covers.
 
 ## Usage
 
 ### High-level policies
+
+An episode wraps one rollout, and a stage wraps each policy call.
 
 ```python
 from embodiedperf import Profiler, ProfilerConfig
@@ -212,9 +220,13 @@ with Profiler(config) as profiler:
                 break
 ```
 
-The evaluator owns reset, warmup, termination and the success criterion. Mark only actual inference calls. For an asynchronous backend, consume the ready action or wait on its completion event inside the request stage. For RPC, time the request at the client and collect energy on the host that owns the policy device. Task costs cover the active episode including actions and waits. The JSON summary reports successful-task means, success over measured attempts, and P50/P99 over completed requests. Raw samples and timestamps are in `traces.jsonl`.
+- **Setup.** The evaluator keeps its own reset, warm-up, termination and success criterion. Reset and warm-up stay outside the episode.
+- **Timing.** Mark only actual inference calls. With an asynchronous backend, consume the ready action or wait on its completion event inside the stage. With RPC, time the request at the client and collect energy on the host that owns the policy device.
+- **Output.** `summary.json` reports task latency and energy as means over successful episodes, the success rate over measured attempts, and P50 and P99 over completed requests. Task costs cover the active episode, including actions and waits. `traces.jsonl` holds the raw samples and timestamps.
 
 ### Whole-body control
+
+`profile_control` releases one `update(slot)` function at a fixed rate and times every release.
 
 ```python
 from embodiedperf.hf import profile_control
@@ -228,11 +240,14 @@ summary = profile_control("control-run", update, model="SONIC", releases=500, hz
                           hardware="thor")
 ```
 
-Load and warm the policy before entering the window. Each slot has an absolute release time. One update executes at a time. A slot more than one period late is skipped. `requests.csv` preserves every slot, and the summary reports service from dispatch and response from release through CPU-visible output. An asynchronous update can supply `wait_for_output(result)`. A separate native process samples scheduler counters at 1 kHz and records device telemetry on a slower lane. The energy window spans the first release through the full final period or the last completed update, whichever is later.
+- **Setup.** Load and warm the policy before the call. Each slot has an absolute release time, and one update executes at a time. A slot more than one period late is skipped.
+- **Timing.** Service time runs from dispatch and response time from the scheduled release, both through CPU-visible output. An asynchronous update can supply `wait_for_output(result)`.
+- **Sampling.** A separate native process samples scheduler counters at 1 kHz and records device telemetry on a slower lane. The energy window spans the first release through the full final period or the last completed update, whichever is later.
+- **Output.** The summary reports both times with the scheduled, completed and skipped counts, and `requests.csv` preserves every slot.
 
 ### Co-execution
 
-Co-execution uses the same request timing as a standalone run. Start the high-level policy and the controller as separate processes, warm both, and give them one start time on the monotonic clock. Each process times its own requests with `run_periodic`. The launcher holds `record_workers` around the window, so one native sampler follows both processes.
+The high-level policy and the controller run as separate processes, and each is timed as in a standalone run.
 
 ```python
 # Launcher, once both processes are loaded and warm
@@ -252,19 +267,10 @@ trace = run_periodic(update, releases=releases, hz=hz)
 trace.write("run/control.csv")
 ```
 
-`record_workers` creates the telemetry directory, which must not exist yet. `trace.summary()` gives the scheduled, completed and skipped counts and the response-time quantiles of each process. Run the controller alone with the same inputs and settings for the matched standalone baseline.
-
-### Entry points
-
-| Component | Entry point |
-| --- | --- |
-| High-level profiling | `Profiler`, `ProfilerConfig`, `episode.stage()`, `episode.finish()` |
-| Paced observation replay | `embodiedperf.replay.ReplayStep`, `replay_episode()` |
-| Periodic whole-body control | `embodiedperf.hf.profile_control()`, `run_periodic()`, `TickMarks` |
-| Co-execution | `run_periodic()` in each policy process, `embodiedperf.hf.record_workers()` in the launcher |
-| Hardware selection | `embodiedperf.hardware.hardware_options()` |
-| Policy and benchmark adapters | `embodiedperf.integrations` and [evaluator patches](integrations/README.md) |
-| Policy Backbone runtime | [`policy_backbone/`](policy_backbone/README.md): plan compiler and native executor, built separately from the Python package |
+- **Setup.** Start both processes, warm both, and give them one start time on the monotonic clock.
+- **Timing.** Each process times its own requests with `run_periodic`. The launcher holds `record_workers` around the window, so one native sampler follows both processes. `record_workers` creates the telemetry directory, which must not exist yet.
+- **Output.** `trace.summary()` gives the scheduled, completed and skipped counts and the response-time quantiles of each process.
+- **Baseline.** Run the controller alone with the same inputs and settings for the matched standalone baseline.
 
 ## Coverage
 

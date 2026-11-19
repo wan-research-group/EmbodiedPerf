@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 518" width="1200" height="518" role="img" aria-labelledby="t d">
 <title id="t">Why EmbodiedPerf</title>
-<desc id="d">Four results. One contract: the same pi0.5 runs on RoboTwin give 5.57 kJ per task averaged over successful episodes and 27.94 kJ when all attempts are divided by successes. Sim-for-real replay: TurboVLA takes 4.59 times as long as Fast-WAM by simulator wall clock and about 6 percent less by replay. Low overhead: the sampler changes the median control response time by 1.6 percent and uses 4.0 to 4.9 percent of one CPU core. Interference-aware: a controller sharing a Jetson Thor GPU has a 2.79 ms median and a 21.9 ms P99 response time.</desc>
+<desc id="d">Four results. One contract: the same pi0.5 runs on RoboTwin give 5.57 kJ per task averaged over successful episodes and 27.94 kJ when all attempts are divided by successes. Sim-for-real replay: TurboVLA takes 4.59 times as long as Fast-WAM by simulator wall clock and about 6 percent less by replay. Low overhead: the sampler changes the median control response time by 1.6 percent and uses 4.0 to 4.9 percent of one CPU core. Interference-aware: a controller sharing a Jetson Thor GPU has a 21.9 ms P99 response time when uncoordinated and 4.4 ms with Policy Backbone.</desc>
 <style>
 text{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans',Helvetica,Arial,sans-serif}
 .mono{font-family:ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,'Liberation Mono',monospace}
@@ -65,15 +65,15 @@ text{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans',Helveti
 <rect class="tile" x="608" y="267" width="591" height="250" rx="18"/>
 <text class="mono" x="638" y="308" font-size="16" letter-spacing="2.2"><tspan class="bluet b">04</tspan><tspan class="mut" dx="12">INTERFERENCE-AWARE</tspan></text>
 <text class="fg b" x="638" y="345" font-size="25">Sharing a GPU stretches the tail</text>
-<text class="fg xb" x="638" y="398" font-size="40" letter-spacing="-0.8">2.79 ms</text>
+<text class="fg xb" x="638" y="398" font-size="40" letter-spacing="-0.8">21.9 ms</text>
 <rect class="track" x="638" y="412" width="232" height="7" rx="3.5"/>
-<rect class="barm" x="638" y="412" width="29.6" height="7" rx="3.5"/>
-<text class="fg2" x="638" y="446" font-size="18.5">median control</text>
-<text class="fg2" x="638" y="469" font-size="18.5">response time</text>
-<text class="bluet xb" x="903.5" y="398" font-size="40" letter-spacing="-0.8">21.9 ms</text>
+<rect class="barm" x="638" y="412" width="232" height="7" rx="3.5"/>
+<text class="fg2" x="638" y="446" font-size="18.5">control P99 response,</text>
+<text class="fg2" x="638" y="469" font-size="18.5">uncoordinated</text>
+<text class="bluet xb" x="903.5" y="398" font-size="40" letter-spacing="-0.8">4.4 ms</text>
 <rect class="track" x="903.5" y="412" width="232" height="7" rx="3.5"/>
-<rect class="blue" x="903.5" y="412" width="232" height="7" rx="3.5"/>
-<text class="fg2" x="903.5" y="446" font-size="18.5">P99 control</text>
-<text class="fg2" x="903.5" y="469" font-size="18.5">response time</text>
+<rect class="blue" x="903.5" y="412" width="46.6" height="7" rx="3.5"/>
+<text class="fg2" x="903.5" y="446" font-size="18.5">control P99 response,</text>
+<text class="fg2" x="903.5" y="469" font-size="18.5">with Policy Backbone</text>
 <text class="mut" x="638" y="499" font-size="17.5">SONIC next to a high-level policy on Jetson Thor</text>
 </svg>

@@ -172,114 +172,162 @@
     block.appendChild(button);
   });
 
-  /* ---- tail demo: two runs in one clip, played while it is on screen ---- */
+  /* ---- film: six scenes on one stage, played in turn while the stage is on screen ---- */
   (function () {
-    var section = $("#tail"), card = $("#tailCard"), stage = $("#tailStage"), video = $("#tailVideo");
-    var playBtn = $("#tailPlay"), seek = $("#tailSeek"), timeOut = $("#tailTime");
-    if (!section || !card || !stage || !video || !playBtn || !seek || !timeOut) return;
+    var section = $("#film"), card = $("#reelCard"), stage = $("#reelStage"), playBtn = $("#reelPlay");
+    var media = $("#tailMedia"), video = $("#tailVideo");
+    if (!section || !card || !stage || !playBtn || !media || !video) return;
+    var scenes = $$(".scene", stage), tabs = $$(".reel-nav button", stage);
+    if (!scenes.length || tabs.length !== scenes.length) return;
+    var landing = scenes.indexOf($(".s-landing", stage));
 
-    var LENGTH = 10;                 /* seconds in the clip */
+    var CLIP = 10;                                                    /* seconds in the clip */
     var PUSH_FROM = 2.94, PUSH_TO = 3.9, FALLS_AT = 4.44, STANDS_AT = 7.2;   /* moments in the clip */
-    var small = window.matchMedia("(max-width: 760px)");
-    var wanted = !reduced;           /* whether the clip should be playing when it is on screen */
-    var onScreen = false, loaded = false, dragging = false, timer = 0, frame = 0, pendingTime = -1;
+    var small = window.matchMedia("(max-width: 860px)");
+    var wanted = !reduced;           /* whether the film should be running when it is on screen */
+    var onScreen = false, index = 0, elapsed = 0, last = 0, frame = 0;
+    var clipLoaded = false, clipFailed = false, pendingTime = -1, clipAt = -1, stalled = 0;
 
+    function seconds(i) { return parseFloat(scenes[i].getAttribute("data-seconds")) || 8; }
+    function running() { return wanted && onScreen && !document.hidden; }
+    function still() { return scenes[index].classList.contains("static"); }
     function pick(name) { return video.getAttribute("data-" + name + (small.matches ? "-sm" : "")); }
-    function paint(t) {
-      t = Math.max(0, Math.min(LENGTH, t));
-      stage.classList.toggle("is-push", t >= PUSH_FROM && t < PUSH_TO);
-      stage.classList.toggle("is-fall", t >= FALLS_AT);
-      stage.classList.toggle("is-up", t >= STANDS_AT);
-      if (!dragging) seek.value = t;
-      seek.style.setProperty("--p", (t / LENGTH * 100).toFixed(2) + "%");
-      seek.setAttribute("aria-valuetext", t.toFixed(1) + " of " + LENGTH + " seconds");
-      timeOut.textContent = t.toFixed(1) + " s";
+
+    /* the clip of scene two */
+    function paintClip(t) {
+      media.classList.toggle("is-push", t >= PUSH_FROM && t < PUSH_TO);
+      media.classList.toggle("is-fall", t >= FALLS_AT);
+      media.classList.toggle("is-up", t >= STANDS_AT);
+    }
+    function loadClip() {
+      if (clipLoaded) return;
+      clipLoaded = true;
+      video.poster = pick(reduced ? "still" : "poster");
+      video.preload = "auto";
+      video.src = pick("src");
+    }
+    function setClipTime(t) {
+      if (video.readyState >= 1) { try { video.currentTime = t; } catch (e) { pendingTime = t; } }
+      else pendingTime = t;                         /* applied once the metadata arrives */
+    }
+    function clipGaveUp() {                         /* no playback: hold the end of the clip for the scene's time */
+      clipFailed = true;
+      video.poster = pick("still");
+      setClipTime(CLIP - 0.04); paintClip(CLIP);
+    }
+    video.addEventListener("loadedmetadata", function () {
+      if (pendingTime >= 0) { try { video.currentTime = pendingTime; } catch (e) { /* stays where it is */ } pendingTime = -1; }
+    });
+    video.addEventListener("error", function () { clipFailed = true; });
+
+    function paintTabs() {
+      var p = Math.max(0, Math.min(1, elapsed / seconds(index)));
+      tabs.forEach(function (tab, k) {
+        tab.firstElementChild.style.setProperty("--p", (k < index ? 100 : k === index ? p * 100 : 0).toFixed(1) + "%");
+      });
     }
     function showButton() {
       playBtn.classList.toggle("playing", wanted);
       playBtn.setAttribute("aria-label", wanted ? "Pause" : "Play");
     }
-    function load() {
-      if (loaded) return;
-      loaded = true;
-      video.poster = pick(reduced ? "still" : "poster");
-      video.preload = "auto";
-      video.src = pick("src");
-    }
-    function setTime(t) {
-      if (video.readyState >= 1) { try { video.currentTime = t; } catch (e) { pendingTime = t; } }
-      else pendingTime = t;                         /* applied once the metadata arrives */
-    }
-    function stopWait() { if (timer) { clearTimeout(timer); timer = 0; } stage.classList.remove("is-wrap"); }
-    function tick() {
-      frame = 0;
-      paint(video.currentTime);
-      if (!video.paused && !video.ended) frame = requestAnimationFrame(tick);
+    /* make scene i current: from its start, or (asStill) at rest in its end state */
+    function show(i, asStill) {
+      index = (i % scenes.length + scenes.length) % scenes.length;
+      elapsed = asStill ? seconds(index) : 0;
+      scenes.forEach(function (scene, k) {
+        scene.classList.remove("on"); scene.classList.remove("static");
+        scene.setAttribute("aria-hidden", k === index ? "false" : "true");
+      });
+      void stage.offsetWidth;                       /* so the scene's animations start over */
+      scenes[index].classList.add("on");
+      if (asStill) scenes[index].classList.add("static");
+      tabs.forEach(function (tab, k) {
+        tab.classList.toggle("now", k === index);
+        if (k === index) tab.setAttribute("aria-current", "true"); else tab.removeAttribute("aria-current");
+      });
+      if (index === landing) {
+        loadClip(); clipAt = -1; stalled = 0;
+        if (asStill || clipFailed) { if (asStill) video.poster = pick("still"); setClipTime(CLIP - 0.04); paintClip(CLIP); }
+        else { setClipTime(0); paintClip(0); }
+      } else if (!video.paused) {
+        video.pause();
+      }
+      paintTabs();
+      update();
     }
     function update() {
-      var play = wanted && onScreen && !document.hidden && !dragging && !timer;
-      if (play) {
-        load();
+      var run = running();
+      stage.classList.toggle("is-paused", !run);
+      if (index === landing && run && !still() && !clipFailed && !video.ended) {
         if (video.paused) {
           var started = video.play();
-          if (started && started.catch) started.catch(function () {
-            if (!video.paused) return;
-            wanted = false; showButton();           /* autoplay refused: the button offers Play */
-          });
+          if (started && started.catch) started.catch(function () { if (video.paused && running() && index === landing) clipGaveUp(); });
         }
       } else if (!video.paused) {
         video.pause();
       }
+      if (run && !frame) { last = 0; frame = requestAnimationFrame(tick); }
     }
-
-    video.addEventListener("loadedmetadata", function () {
-      if (pendingTime >= 0) { try { video.currentTime = pendingTime; } catch (e) { /* stays at the start */ } pendingTime = -1; }
-    });
-    video.addEventListener("play", function () { if (!frame) frame = requestAnimationFrame(tick); });
-    video.addEventListener("seeked", function () { if (video.paused) paint(video.currentTime); });
-    video.addEventListener("ended", function () {
-      paint(LENGTH);
-      if (reduced) { wanted = false; showButton(); }   /* reduced motion: one play per press, no loop */
-      if (!wanted) return;
-      /* hold on the outcome, dip to the stage colour, then start over */
-      timer = setTimeout(function () {
-        stage.classList.add("is-wrap");
-        timer = setTimeout(function () {
-          setTime(0); paint(0);
-          timer = setTimeout(function () { timer = 0; stage.classList.remove("is-wrap"); update(); }, 120);
-        }, 360);
-      }, 1900);
-    });
+    function tick(now) {
+      frame = 0;
+      if (!running() || still()) return;
+      var dt = last ? Math.min(0.25, (now - last) / 1000) : 0;
+      last = now;
+      if (index === landing && !clipFailed) {
+        if (video.ended) {
+          elapsed = Math.max(elapsed, CLIP) + dt;   /* hold on the outcome */
+          paintClip(CLIP);
+        } else {
+          var t = video.currentTime;
+          stalled = t === clipAt ? stalled + dt : 0;
+          clipAt = t; elapsed = t; paintClip(t);
+          if (stalled > 6) clipGaveUp();            /* the clip never arrived */
+        }
+      } else {
+        elapsed += dt;
+      }
+      paintTabs();
+      if (elapsed >= seconds(index)) { show(index + 1); return; }
+      frame = requestAnimationFrame(tick);
+    }
 
     playBtn.addEventListener("click", function () {
       wanted = !wanted;
-      stopWait();
-      if (wanted && (video.ended || video.currentTime >= LENGTH - 0.05 || (reduced && video.currentTime === 0))) { load(); setTime(0); paint(0); }
-      showButton(); update();
+      showButton();
+      if (wanted && still()) show(index); else update();
     });
-    seek.addEventListener("input", function () {
-      dragging = true; stopWait(); load();
-      if (!video.paused) video.pause();
-      setTime(+seek.value); paint(+seek.value);
+    tabs.forEach(function (tab, k) {
+      tab.addEventListener("click", function () { show(k, !wanted); });
+      tab.addEventListener("keydown", function (e) {
+        if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+        var next = (k + (e.key === "ArrowRight" ? 1 : scenes.length - 1)) % scenes.length;
+        tabs[next].focus(); show(next, !wanted); e.preventDefault();
+      });
     });
-    seek.addEventListener("change", function () { dragging = false; paint(+seek.value); update(); });
+    /* a sideways swipe on the stage moves one scene */
+    var touchX = 0, touchY = 0;
+    stage.addEventListener("touchstart", function (e) { touchX = e.touches[0].clientX; touchY = e.touches[0].clientY; }, { passive: true });
+    stage.addEventListener("touchend", function (e) {
+      var dx = e.changedTouches[0].clientX - touchX, dy = e.changedTouches[0].clientY - touchY;
+      if (Math.abs(dx) > 48 && Math.abs(dx) > 1.6 * Math.abs(dy)) show(index + (dx < 0 ? 1 : -1), !wanted);
+    }, { passive: true });
     document.addEventListener("visibilitychange", update);
 
     function relayout() {
-      if (!loaded) return;
+      if (!clipLoaded) return;
       var t = video.currentTime || 0;
-      video.poster = pick(reduced ? "still" : "poster");
+      video.poster = pick(reduced || still() ? "still" : "poster");
       video.src = pick("src");
-      setTime(t); update();
+      setClipTime(t); update();
     }
     if (small.addEventListener) small.addEventListener("change", relayout);
     else if (small.addListener) small.addListener(relayout);
 
     if ("IntersectionObserver" in window) {
-      new IntersectionObserver(function (entries) { if (entries[0].isIntersecting) load(); }, { rootMargin: "700px 0px" }).observe(stage);
-      new IntersectionObserver(function (entries) { onScreen = entries[0].isIntersecting; update(); }, { threshold: 0.5 }).observe(stage);
+      new IntersectionObserver(function (entries) { if (entries[0].isIntersecting) loadClip(); }, { rootMargin: "700px 0px" }).observe(stage);
+      new IntersectionObserver(function (entries) { onScreen = entries[0].isIntersecting; update(); }, { threshold: 0.4 }).observe(stage);
     } else {
-      load(); onScreen = true;
+      loadClip(); onScreen = true;
     }
 
     /* the card opens from an inset to the full width while the section scrolls in */
@@ -301,9 +349,8 @@
     window.addEventListener("resize", ask);
     open();
 
-    /* reduced motion: the end of the clip, with both outcomes, until Play is pressed */
-    paint(reduced ? LENGTH : 0);
+    /* reduced motion: every scene at rest in its end state until Play is pressed */
     showButton();
-    update();
+    show(0, reduced);
   })();
 })();

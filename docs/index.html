@@ -106,34 +106,6 @@
   </div>
 </section>
 
-<!-- ============================================================ overview -->
-<section id="overview">
-  <div class="wrap">
-    <div class="head reveal">
-      <p class="kicker">Overview</p>
-      <h2>One basis for measuring embodied AI efficiency</h2>
-    </div>
-    <div class="abstract grid-2 reveal">
-      <p><strong>EmbodiedPerf</strong> is a benchmark suite and methodology for <strong>measuring, understanding, and optimizing the execution efficiency of embodied AI systems</strong>. Its <strong>unified measurement contract</strong> makes results comparable across tasks, policies, runtimes, and hardware, reporting inference latency, control response time, and task-level latency and energy alongside task outcomes. The benchmark covers manipulation, whole-body control, and their co-execution on server and onboard platforms.</p>
-      <p>Systematic characterization across this benchmark space reveals how action execution, computational bottlenecks, power management, and GPU interference shape task efficiency and control responsiveness. These findings guide two applications: an <strong>analytical performance model</strong> that connects operator- and inference-level costs to task latency and energy, and <strong>Policy Backbone</strong>, a runtime that coordinates high-level policies and low-level controllers on a shared GPU. Relative to uncoordinated co-execution on the same backends, Policy Backbone reduces control P99 response time by up to <strong>5.8× on Jetson Thor</strong>.</p>
-    </div>
-    <div class="grid-3 gaps">
-      <article class="card gap reveal">
-        <span class="n">01</span>
-        <div><h3>Comparable</h3><p><span class="was">Published efficiency numbers count different costs under different conditions.</span> One contract fixes what is counted across tasks, policies, runtimes, and hardware.</p></div>
-      </article>
-      <article class="card gap reveal" style="--d:60ms">
-        <span class="n">02</span>
-        <div><h3>Interference-aware</h3><p><span class="was">Policies and controllers are measured alone, yet they share one GPU on the robot.</span> Matched standalone and co-execution runs expose the delay that sharing adds.</p></div>
-      </article>
-      <article class="card gap reveal" style="--d:120ms">
-        <span class="n">03</span>
-        <div><h3>Task-grounded</h3><p><span class="was">Inference latency is used as a proxy for task efficiency.</span> Inference- and task-level latency and energy are reported alongside task outcomes.</p></div>
-      </article>
-    </div>
-  </div>
-</section>
-
 <!-- ============================================================ film -->
 <section class="reel" id="film" aria-labelledby="film-h">
   <div class="reel-card" id="reelCard">
@@ -355,6 +327,34 @@
           <li><button type="button" aria-label="Scene 6: Policy Backbone"><i></i><span>Policy Backbone</span></button></li>
         </ol>
       </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ overview -->
+<section id="overview">
+  <div class="wrap">
+    <div class="head reveal">
+      <p class="kicker">Overview</p>
+      <h2>One basis for measuring embodied AI efficiency</h2>
+    </div>
+    <div class="abstract grid-2 reveal">
+      <p><strong>EmbodiedPerf</strong> is a benchmark suite and methodology for <strong>measuring, understanding, and optimizing the execution efficiency of embodied AI systems</strong>. Its <strong>unified measurement contract</strong> makes results comparable across tasks, policies, runtimes, and hardware, reporting inference latency, control response time, and task-level latency and energy alongside task outcomes. The benchmark covers manipulation, whole-body control, and their co-execution on server and onboard platforms.</p>
+      <p>Systematic characterization across this benchmark space reveals how action execution, computational bottlenecks, power management, and GPU interference shape task efficiency and control responsiveness. These findings guide two applications: an <strong>analytical performance model</strong> that connects operator- and inference-level costs to task latency and energy, and <strong>Policy Backbone</strong>, a runtime that coordinates high-level policies and low-level controllers on a shared GPU. Relative to uncoordinated co-execution on the same backends, Policy Backbone reduces control P99 response time by up to <strong>5.8× on Jetson Thor</strong>.</p>
+    </div>
+    <div class="grid-3 gaps">
+      <article class="card gap reveal">
+        <span class="n">01</span>
+        <div><h3>Comparable</h3><p><span class="was">Published efficiency numbers count different costs under different conditions.</span> One contract fixes what is counted across tasks, policies, runtimes, and hardware.</p></div>
+      </article>
+      <article class="card gap reveal" style="--d:60ms">
+        <span class="n">02</span>
+        <div><h3>Interference-aware</h3><p><span class="was">Policies and controllers are measured alone, yet they share one GPU on the robot.</span> Matched standalone and co-execution runs expose the delay that sharing adds.</p></div>
+      </article>
+      <article class="card gap reveal" style="--d:120ms">
+        <span class="n">03</span>
+        <div><h3>Task-grounded</h3><p><span class="was">Inference latency is used as a proxy for task efficiency.</span> Inference- and task-level latency and energy are reported alongside task outcomes.</p></div>
+      </article>
     </div>
   </div>
 </section>

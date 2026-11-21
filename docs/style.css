@@ -453,7 +453,7 @@ footer { padding: 40px 0 56px; border-top: 1px solid var(--edge); font-size: 14.
 }
 
 /* ---- film: six scenes on one dark stage that opens to full width as it scrolls in ---- */
-.reel { padding: 0; background: var(--bg); }
+.reel { padding: 0; background: #05080d; }   /* follows the hero, so the card opens out of the same dark ground */
 .reel-card {
   --r-text: #eef2f7; --r-text-2: #c2cad5; --r-muted: #8d97a5; --r-hi: #8fc1ff;
   --r-edge: rgba(255, 255, 255, .12); --r-soft: rgba(255, 255, 255, .05);

@@ -171,4 +171,139 @@
     });
     block.appendChild(button);
   });
+
+  /* ---- tail demo: two runs in one clip, played while it is on screen ---- */
+  (function () {
+    var section = $("#tail"), card = $("#tailCard"), stage = $("#tailStage"), video = $("#tailVideo");
+    var playBtn = $("#tailPlay"), seek = $("#tailSeek"), timeOut = $("#tailTime");
+    if (!section || !card || !stage || !video || !playBtn || !seek || !timeOut) return;
+
+    var LENGTH = 10;                 /* seconds in the clip */
+    var PUSH_FROM = 2.94, PUSH_TO = 3.9, FALLS_AT = 4.44, STANDS_AT = 7.2;   /* moments in the clip */
+    var small = window.matchMedia("(max-width: 760px)");
+    var wanted = !reduced;           /* whether the clip should be playing when it is on screen */
+    var onScreen = false, loaded = false, dragging = false, timer = 0, frame = 0, pendingTime = -1;
+
+    function pick(name) { return video.getAttribute("data-" + name + (small.matches ? "-sm" : "")); }
+    function paint(t) {
+      t = Math.max(0, Math.min(LENGTH, t));
+      stage.classList.toggle("is-push", t >= PUSH_FROM && t < PUSH_TO);
+      stage.classList.toggle("is-fall", t >= FALLS_AT);
+      stage.classList.toggle("is-up", t >= STANDS_AT);
+      if (!dragging) seek.value = t;
+      seek.style.setProperty("--p", (t / LENGTH * 100).toFixed(2) + "%");
+      seek.setAttribute("aria-valuetext", t.toFixed(1) + " of " + LENGTH + " seconds");
+      timeOut.textContent = t.toFixed(1) + " s";
+    }
+    function showButton() {
+      playBtn.classList.toggle("playing", wanted);
+      playBtn.setAttribute("aria-label", wanted ? "Pause" : "Play");
+    }
+    function load() {
+      if (loaded) return;
+      loaded = true;
+      video.poster = pick(reduced ? "still" : "poster");
+      video.preload = "auto";
+      video.src = pick("src");
+    }
+    function setTime(t) {
+      if (video.readyState >= 1) { try { video.currentTime = t; } catch (e) { pendingTime = t; } }
+      else pendingTime = t;                         /* applied once the metadata arrives */
+    }
+    function stopWait() { if (timer) { clearTimeout(timer); timer = 0; } stage.classList.remove("is-wrap"); }
+    function tick() {
+      frame = 0;
+      paint(video.currentTime);
+      if (!video.paused && !video.ended) frame = requestAnimationFrame(tick);
+    }
+    function update() {
+      var play = wanted && onScreen && !document.hidden && !dragging && !timer;
+      if (play) {
+        load();
+        if (video.paused) {
+          var started = video.play();
+          if (started && started.catch) started.catch(function () {
+            if (!video.paused) return;
+            wanted = false; showButton();           /* autoplay refused: the button offers Play */
+          });
+        }
+      } else if (!video.paused) {
+        video.pause();
+      }
+    }
+
+    video.addEventListener("loadedmetadata", function () {
+      if (pendingTime >= 0) { try { video.currentTime = pendingTime; } catch (e) { /* stays at the start */ } pendingTime = -1; }
+    });
+    video.addEventListener("play", function () { if (!frame) frame = requestAnimationFrame(tick); });
+    video.addEventListener("seeked", function () { if (video.paused) paint(video.currentTime); });
+    video.addEventListener("ended", function () {
+      paint(LENGTH);
+      if (reduced) { wanted = false; showButton(); }   /* reduced motion: one play per press, no loop */
+      if (!wanted) return;
+      /* hold on the outcome, dip to the stage colour, then start over */
+      timer = setTimeout(function () {
+        stage.classList.add("is-wrap");
+        timer = setTimeout(function () {
+          setTime(0); paint(0);
+          timer = setTimeout(function () { timer = 0; stage.classList.remove("is-wrap"); update(); }, 120);
+        }, 360);
+      }, 1900);
+    });
+
+    playBtn.addEventListener("click", function () {
+      wanted = !wanted;
+      stopWait();
+      if (wanted && (video.ended || video.currentTime >= LENGTH - 0.05 || (reduced && video.currentTime === 0))) { load(); setTime(0); paint(0); }
+      showButton(); update();
+    });
+    seek.addEventListener("input", function () {
+      dragging = true; stopWait(); load();
+      if (!video.paused) video.pause();
+      setTime(+seek.value); paint(+seek.value);
+    });
+    seek.addEventListener("change", function () { dragging = false; paint(+seek.value); update(); });
+    document.addEventListener("visibilitychange", update);
+
+    function relayout() {
+      if (!loaded) return;
+      var t = video.currentTime || 0;
+      video.poster = pick(reduced ? "still" : "poster");
+      video.src = pick("src");
+      setTime(t); update();
+    }
+    if (small.addEventListener) small.addEventListener("change", relayout);
+    else if (small.addListener) small.addListener(relayout);
+
+    if ("IntersectionObserver" in window) {
+      new IntersectionObserver(function (entries) { if (entries[0].isIntersecting) load(); }, { rootMargin: "700px 0px" }).observe(stage);
+      new IntersectionObserver(function (entries) { onScreen = entries[0].isIntersecting; update(); }, { threshold: 0.5 }).observe(stage);
+    } else {
+      load(); onScreen = true;
+    }
+
+    /* the card opens from an inset to the full width while the section scrolls in */
+    var queued = false;
+    function open() {
+      queued = false;
+      var names = ["--ix", "--iy", "--ir", "--ho"];
+      if (reduced || small.matches) { names.forEach(function (n) { card.style.removeProperty(n); }); return; }
+      var box = section.getBoundingClientRect(), view = window.innerHeight || 1;
+      var p = Math.max(0, Math.min(1, (view - box.top) / (view * 0.8)));
+      var e = 1 - Math.pow(1 - p, 3);
+      card.style.setProperty("--ix", (8 * (1 - e)).toFixed(2) + "%");
+      card.style.setProperty("--iy", (52 * (1 - e)).toFixed(1) + "px");
+      card.style.setProperty("--ir", (44 * (1 - e)).toFixed(1) + "px");
+      card.style.setProperty("--ho", Math.max(0, Math.min(1, (p - 0.22) / 0.45)).toFixed(3));
+    }
+    function ask() { if (!queued) { queued = true; requestAnimationFrame(open); } }
+    window.addEventListener("scroll", ask, { passive: true });
+    window.addEventListener("resize", ask);
+    open();
+
+    /* reduced motion: the end of the clip, with both outcomes, until Play is pressed */
+    paint(reduced ? LENGTH : 0);
+    showButton();
+    update();
+  })();
 })();

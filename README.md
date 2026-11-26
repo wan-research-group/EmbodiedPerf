@@ -8,7 +8,6 @@
 
 <p align="center">
   <a href="https://yichongzhang1116.github.io/EmbodiedPerf/"><b>Project page</b></a> ·
-  <a href="#quick-start"><b>Quick start</b></a> ·
   <a href="#repository-layout"><b>Layout</b></a> ·
   <a href="#add-your-own-policy-or-benchmark"><b>Add a workload</b></a> ·
   <a href="#usage"><b>Usage</b></a> ·
@@ -31,25 +30,6 @@
 **EmbodiedPerf** is a benchmark suite and methodology for **measuring, understanding, and optimizing the execution efficiency of embodied AI systems**. This repository holds its code: the profiling SDK, the evaluator integrations, runnable examples, and the core of the Policy Backbone runtime.
 
 The motivation, the findings and the results are on the [project page](https://yichongzhang1116.github.io/EmbodiedPerf/) and in the [paper](#paper).
-
-## Quick start
-
-Install this directory in the evaluator's Python environment.
-
-```sh
-python -m pip install .
-```
-
-The package includes source for the native Linux sampler. It builds on first use with a C compiler.
-
-Two examples run end to end with a stand-in policy, so they need no simulator, checkpoint or GPU.
-
-```sh
-python examples/minimal_policy.py --output run/minimal
-python examples/minimal_control.py --output run/minimal-control
-```
-
-The first runs episodes of policy calls and actions with a task outcome. The second runs periodic control at 50 Hz with two overrunning updates. Each prints its summary and writes it next to the raw traces. Add `--hardware auto` to record energy on a supported platform. To measure a real workload, replace the stand-in policy and keep the profiler calls.
 
 ## Repository layout
 
@@ -75,6 +55,8 @@ The first runs episodes of policy calls and actions with a task outcome. The sec
 </p>
 
 **Three hooks attach EmbodiedPerf to an evaluation stack that already exists.** They are context managers placed around the evaluator's rollout loop and the policy's inference call, so the policy implementation, the task definition and the success criterion do not change.
+
+Install the package in the evaluator's Python environment with `python -m pip install .`. Its native Linux sampler builds on first use with a C compiler.
 
 ```python
 config = ProfilerConfig(output_dir="run", benchmark="MyBenchmark", model="my-policy",

@@ -393,24 +393,10 @@
       <h2>Three hooks attach EmbodiedPerf to an evaluation stack that already exists</h2>
       <p class="lead">Mark the episode, mark each policy call, and name the hardware. The policy implementation, the task definition and the success criterion do not change.</p>
     </div>
-    <div class="steps">
-      <article class="card step reveal">
-        <span class="n">1</span>
-        <div>
-          <h3>Install and run an example</h3>
-          <p>The example runs end to end with a stand-in policy, so it needs no simulator, checkpoint or GPU.</p>
-          <div class="code"><pre><code><span class="p">$ </span>git clone https://github.com/yichongzhang1116/EmbodiedPerf.git
-<span class="p">$ </span>cd EmbodiedPerf
-<span class="p">$ </span>python -m pip install .
-<span class="p">$ </span>python examples/minimal_policy.py --output run/minimal</code></pre></div>
-        </div>
-      </article>
-      <article class="card step reveal">
-        <span class="n">2</span>
-        <div>
-          <h3>Add your own policy or benchmark</h3>
-          <p>The hooks are context managers placed around the evaluator's rollout loop and the policy's inference call.</p>
-          <div class="code"><pre><code>config = ProfilerConfig(output_dir=<span class="s">"run"</span>, benchmark=<span class="s">"MyBenchmark"</span>, model=<span class="s">"my-policy"</span>,
+    <article class="card step reveal">
+      <h3>Add your own policy or benchmark</h3>
+      <p>The hooks are context managers placed around the evaluator's rollout loop and the policy's inference call.</p>
+      <div class="code"><pre><code>config = ProfilerConfig(output_dir=<span class="s">"run"</span>, benchmark=<span class="s">"MyBenchmark"</span>, model=<span class="s">"my-policy"</span>,
                         **hardware_options(<span class="s">"auto"</span>))                  <span class="h"># 3. collectors</span>
 <span class="k">with</span> Profiler(config) <span class="k">as</span> profiler:
     <span class="k">for</span> trial <span class="k">in</span> trials:
@@ -420,10 +406,12 @@
                 actions = policy.infer(observation)
             ...
             episode.finish(success=success)                          <span class="h"># 1. evaluator's outcome</span></code></pre></div>
-        </div>
-      </article>
-    </div>
-    <p class="more reveal">The <a href="https://github.com/yichongzhang1116/EmbodiedPerf">repository</a> also holds a control example, the evaluator integrations, and the backend-independent core of Policy Backbone in <a href="https://github.com/yichongzhang1116/EmbodiedPerf/tree/main/policy_backbone"><code>policy_backbone/</code></a>.</p>
+      <div class="figure-scroll">
+        <img class="only-light" src="assets/integration-light.svg" width="1200" height="352" loading="lazy" alt="Three hooks attach EmbodiedPerf to an existing evaluation stack. Episode hooks attach to the evaluator loop, call hooks to the policy inference call, and collectors to the hardware. All three feed the EmbodiedPerf profiler, which writes summary.json, traces.jsonl and requests.csv.">
+        <img class="only-dark" src="assets/integration-dark.svg" width="1200" height="352" loading="lazy" alt="">
+      </div>
+    </article>
+    <p class="more reveal">The <a href="https://github.com/yichongzhang1116/EmbodiedPerf">repository</a> holds runnable examples, the evaluator integrations, and the backend-independent core of Policy Backbone in <a href="https://github.com/yichongzhang1116/EmbodiedPerf/tree/main/policy_backbone"><code>policy_backbone/</code></a>.</p>
   </div>
 </section>
 

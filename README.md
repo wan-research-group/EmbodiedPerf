@@ -7,7 +7,7 @@
 </p>
 
 <p align="center">
-  <a href="https://yichongzhang1116.github.io/EmbodiedPerf/"><b>Project page</b></a> ·
+  <a href="https://wan-research-group.github.io/EmbodiedPerf/"><b>Project page</b></a> ·
   <a href="#repository-layout"><b>Layout</b></a> ·
   <a href="#add-your-own-policy-or-benchmark"><b>Add a workload</b></a> ·
   <a href="#usage"><b>Usage</b></a> ·
@@ -19,7 +19,7 @@
   <a href="https://arxiv.org/abs/XXXX.XXXXX"><img alt="Paper on arXiv" src="https://img.shields.io/badge/arXiv-XXXX.XXXXX-b31b1b?style=flat-square&logo=arxiv&logoColor=white"></a>
 -->
 <p align="center">
-  <a href="https://yichongzhang1116.github.io/EmbodiedPerf/"><img alt="Project page" src="https://img.shields.io/badge/project-page-2a78d6?style=flat-square"></a>
+  <a href="https://wan-research-group.github.io/EmbodiedPerf/"><img alt="Project page" src="https://img.shields.io/badge/project-page-2a78d6?style=flat-square"></a>
   <a href="#paper"><img alt="Paper: coming soon" src="https://img.shields.io/badge/paper-coming%20soon-8b949e?style=flat-square"></a>
   <img alt="Python 3.8+" src="https://img.shields.io/badge/python-3.8%2B-3776ab?style=flat-square&logo=python&logoColor=white">
   <img alt="Linux" src="https://img.shields.io/badge/os-Linux-4b535d?style=flat-square&logo=linux&logoColor=white">
@@ -29,7 +29,7 @@
 
 **EmbodiedPerf** is a benchmark suite and methodology for **measuring, understanding, and optimizing the execution efficiency of embodied AI systems**. This repository holds its code: the profiling SDK, the evaluator integrations, runnable examples, and the core of the Policy Backbone runtime.
 
-The motivation, the findings and the results are on the [project page](https://yichongzhang1116.github.io/EmbodiedPerf/) and in the [paper](#paper).
+The motivation, the findings and the results are on the [project page](https://wan-research-group.github.io/EmbodiedPerf/) and in the [paper](#paper).
 
 ## Repository layout
 

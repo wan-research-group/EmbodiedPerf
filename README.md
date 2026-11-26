@@ -200,15 +200,6 @@ Policy Backbone is a runtime that coordinates a high-level policy and a low-leve
 
 [`policy_backbone/`](policy_backbone/README.md) holds the backend-independent part of the runtime, the plan compiler and the native executor, with its own build and test commands. Adapters for specific policies are not included.
 
-## Tests
-
-```sh
-python -m pip install pytest
-python -m pytest tests
-```
-
-The tests cover the measurement boundaries and need no simulator or checkpoint. The Policy Backbone core has its own tests, listed in [its README](policy_backbone/README.md#build-and-test).
-
 ## Paper
 
 <!-- PAPER-LINK 2 of 2. When the paper is public, replace the sentence below with the link and a BibTeX entry. -->

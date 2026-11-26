@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>EmbodiedPerf: measuring and optimizing embodied AI execution</title>
 <meta name="description" content="EmbodiedPerf is a benchmark suite and methodology for measuring, understanding, and optimizing the execution efficiency of embodied AI systems, with a unified measurement contract and the Policy Backbone runtime.">
-<meta name="theme-color" content="#05080d">
+<meta name="theme-color" content="#f6f7f9" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#05080d" media="(prefers-color-scheme: dark)">
 <meta property="og:type" content="website">
 <meta property="og:title" content="EmbodiedPerf">
 <meta property="og:description" content="A benchmark suite and methodology for measuring, understanding, and optimizing the execution efficiency of embodied AI systems.">
-<link rel="canonical" href="https://et823828.github.io/EmbodiedPerf/">
-<meta property="og:url" content="https://et823828.github.io/EmbodiedPerf/">
-<meta property="og:image" content="https://et823828.github.io/EmbodiedPerf/assets/social.png">
+<link rel="canonical" href="https://yichongzhang1116.github.io/EmbodiedPerf/">
+<meta property="og:url" content="https://yichongzhang1116.github.io/EmbodiedPerf/">
+<meta property="og:image" content="https://yichongzhang1116.github.io/EmbodiedPerf/assets/social.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="EmbodiedPerf: measuring, understanding, and optimizing the execution efficiency of embodied AI systems.">
@@ -29,20 +30,16 @@
     <a class="brand" href="#top" aria-label="EmbodiedPerf, back to top"><img src="assets/favicon.svg" alt="" width="26" height="26"><span>Embodied<b>Perf</b></span></a>
     <nav class="nav-links" id="nav-links" aria-label="Sections">
       <a href="#overview">Overview</a>
-      <a href="#evidence">Why</a>
       <a href="#findings">Findings</a>
-      <a href="#contract">Contract</a>
-      <a href="#modes">Replay</a>
-      <a href="#coverage">Coverage</a>
-      <a href="#backbone">Policy Backbone</a>
       <a href="#start">Get started</a>
+      <a href="#paper">Paper</a>
     </nav>
     <div class="nav-tools">
       <button class="icon-btn theme-btn" type="button" aria-label="Switch between light and dark theme">
         <svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
         <svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>
       </button>
-      <a class="icon-btn" href="https://github.com/ET823828/EmbodiedPerf" aria-label="Code on GitHub">
+      <a class="icon-btn" href="https://github.com/yichongzhang1116/EmbodiedPerf" aria-label="Code on GitHub">
         <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 .5a11.5 11.5 0 0 0-3.64 22.41c.58.1.79-.25.79-.56v-2c-3.2.7-3.88-1.36-3.88-1.36-.52-1.33-1.28-1.69-1.28-1.69-1.05-.71.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.29 1.19-3.09-.12-.3-.52-1.47.11-3.06 0 0 .97-.31 3.18 1.18a11 11 0 0 1 5.78 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.06.74.8 1.19 1.83 1.19 3.09 0 4.42-2.69 5.39-5.26 5.68.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .5z"/></svg>
       </a>
       <button class="icon-btn menu-btn" type="button" aria-label="Open the section menu" aria-expanded="false" aria-controls="nav-links">
@@ -75,7 +72,7 @@
         <a class="btn btn-ghost" href="https://arxiv.org/abs/XXXX.XXXXX">Paper</a>
       -->
       <span class="btn btn-soon" aria-label="Paper, coming soon"><i></i>Paper <small>coming soon</small></span>
-      <a class="btn btn-primary" href="https://github.com/ET823828/EmbodiedPerf">
+      <a class="btn btn-primary" href="https://github.com/yichongzhang1116/EmbodiedPerf">
         <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 .5a11.5 11.5 0 0 0-3.64 22.41c.58.1.79-.25.79-.56v-2c-3.2.7-3.88-1.36-3.88-1.36-.52-1.33-1.28-1.69-1.28-1.69-1.05-.71.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.29 1.19-3.09-.12-.3-.52-1.47.11-3.06 0 0 .97-.31 3.18 1.18a11 11 0 0 1 5.78 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.06.74.8 1.19 1.83 1.19 3.09 0 4.42-2.69 5.39-5.26 5.68.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .5z"/></svg>
         Code
       </a>
@@ -87,13 +84,14 @@
 
     <figure class="stage">
       <div class="stage-scroll">
-        <img src="assets/timeline.svg" width="1200" height="196" alt="An execution timeline. The policy lane alternates calls and actions between warm-up and reset. The control lane releases periodic updates, one of which overruns so that the next release is skipped. The energy trace rises above its idle baseline during calls.">
+        <img class="only-light" src="assets/timeline-light.svg" width="1200" height="196" alt="An execution timeline. The policy lane alternates calls and actions between warm-up and reset. The control lane releases periodic updates, one of which overruns so that the next release is skipped. The energy trace rises above its idle baseline during calls.">
+        <img class="only-dark" src="assets/timeline-dark.svg" width="1200" height="196" alt="">
       </div>
       <ul class="legend">
-        <li><i style="background:#3476e0"></i>policy call or control update</li>
-        <li><i style="background:#f08a2e"></i>action execution</li>
-        <li><i style="background:#ff7b72"></i>skipped release</li>
-        <li><i class="ln" style="background:#3fc9bf"></i>power, above an idle baseline</li>
+        <li><i class="sw-blue"></i>policy call or control update</li>
+        <li><i class="sw-orange"></i>action execution</li>
+        <li><i class="sw-red"></i>skipped release</li>
+        <li><i class="ln sw-teal"></i>power, above an idle baseline</li>
       </ul>
     </figure>
 
@@ -333,170 +331,30 @@
 
 <!-- ============================================================ overview -->
 <section id="overview">
-  <div class="wrap">
+  <div class="wrap overview">
     <div class="head reveal">
       <p class="kicker">Overview</p>
       <h2>One basis for measuring embodied AI efficiency</h2>
+      <p class="lead"><strong>EmbodiedPerf</strong> is a benchmark suite and methodology for comparable, interference-aware, and task-grounded efficiency evaluation of embodied AI systems.</p>
     </div>
-    <div class="abstract grid-2 reveal">
-      <p><strong>EmbodiedPerf</strong> is a benchmark suite and methodology for <strong>measuring, understanding, and optimizing the execution efficiency of embodied AI systems</strong>. Its <strong>unified measurement contract</strong> makes results comparable across tasks, policies, runtimes, and hardware, reporting inference latency, control response time, and task-level latency and energy alongside task outcomes. The benchmark covers manipulation, whole-body control, and their co-execution on server and onboard platforms.</p>
-      <p>Systematic characterization across this benchmark space reveals how action execution, computational bottlenecks, power management, and GPU interference shape task efficiency and control responsiveness. These findings guide two applications: an <strong>analytical performance model</strong> that connects operator- and inference-level costs to task latency and energy, and <strong>Policy Backbone</strong>, a runtime that coordinates high-level policies and low-level controllers on a shared GPU. Relative to uncoordinated co-execution on the same backends, Policy Backbone reduces control P99 response time by up to <strong>5.8× on Jetson Thor</strong>.</p>
-    </div>
-    <div class="grid-3 gaps">
-      <article class="card gap reveal">
-        <span class="n">01</span>
-        <div><h3>Comparable</h3><p><span class="was">Published efficiency numbers count different costs under different conditions.</span> One contract fixes what is counted across tasks, policies, runtimes, and hardware.</p></div>
-      </article>
-      <article class="card gap reveal" style="--d:60ms">
-        <span class="n">02</span>
-        <div><h3>Interference-aware</h3><p><span class="was">Policies and controllers are measured alone, yet they share one GPU on the robot.</span> Matched standalone and co-execution runs expose the delay that sharing adds.</p></div>
-      </article>
-      <article class="card gap reveal" style="--d:120ms">
-        <span class="n">03</span>
-        <div><h3>Task-grounded</h3><p><span class="was">Inference latency is used as a proxy for task efficiency.</span> Inference- and task-level latency and energy are reported alongside task outcomes.</p></div>
-      </article>
-    </div>
-  </div>
-</section>
-
-<!-- ============================================================ evidence -->
-<section class="alt" id="evidence">
-  <div class="wrap">
-    <div class="head reveal">
-      <p class="kicker">Why EmbodiedPerf</p>
-      <h2>Change the rule, and the answer changes</h2>
-      <p class="lead">The same runs can support opposite conclusions, depending on which clock is read and which episodes are counted. Switch the rule in each panel to see it.</p>
-    </div>
-
-    <div class="grid-2">
-      <figure class="card demo reveal" data-demo="time">
-        <p class="tag"><b>01</b>Accounting boundary</p>
-        <h3>Simulator time is not robot time</h3>
-        <p class="demo-sub">Task time on RoboTwin, relative to Fast-WAM</p>
-        <div class="seg" role="radiogroup" aria-label="Clock used to measure task time">
-          <button type="button" role="radio" aria-checked="true" data-state="sim">Simulation wall clock</button>
-          <button type="button" role="radio" aria-checked="false" data-state="replay" tabindex="-1">Sim-for-real replay</button>
-        </div>
-        <div class="bars">
-          <div class="bar-row" data-row="turbovla">
-            <span class="bar-name"><i class="accent"></i>TurboVLA</span>
-            <span class="bar-plot"><span class="bar accent" style="--f:1" tabindex="0" role="img" aria-label="TurboVLA task time" data-tip-name="TurboVLA" data-tip-value="4.59×" data-tip-note="simulation wall clock"></span><span class="bar-val">4.59×</span></span>
-          </div>
-          <div class="bar-row" data-row="fastwam">
-            <span class="bar-name"><i></i>Fast-WAM</span>
-            <span class="bar-plot"><span class="bar" style="--f:.2179" tabindex="0" role="img" aria-label="Fast-WAM task time" data-tip-name="Fast-WAM" data-tip-value="1.00×" data-tip-note="simulation wall clock"></span><span class="bar-val">1.00×</span></span>
-          </div>
-        </div>
-        <p class="verdict" aria-live="polite"><b>By simulation wall clock, TurboVLA takes 4.59× as long as Fast-WAM.</b> The clock is counting simulation and rendering, which a robot never pays.</p>
-        <details class="data">
-          <summary>Data</summary>
-          <table>
-            <tr><th>Task time relative to Fast-WAM</th><th>TurboVLA</th><th>Fast-WAM</th></tr>
-            <tr><td>Simulation wall clock</td><td>4.59×</td><td>1.00×</td></tr>
-            <tr><td>Sim-for-real replay</td><td>about 0.94×</td><td>1.00×</td></tr>
-          </table>
-        </details>
-      </figure>
-
-      <figure class="card demo reveal" data-demo="energy" style="--d:80ms">
-        <p class="tag"><b>02</b>Aggregation rule</p>
-        <h3>Same runs, two different answers</h3>
-        <p class="demo-sub">Policy GPU energy per task on RoboTwin</p>
-        <div class="seg" role="radiogroup" aria-label="Rule used to aggregate energy">
-          <button type="button" role="radio" aria-checked="true" data-state="success">Mean over successes</button>
-          <button type="button" role="radio" aria-checked="false" data-state="attempts" tabindex="-1">All attempts ÷ successes</button>
-        </div>
-        <div class="bars">
-          <div class="bar-row" data-row="pi05">
-            <span class="bar-name"><i class="accent"></i>π₀.₅</span>
-            <span class="bar-plot"><span class="bar accent" style="--f:.1994" tabindex="0" role="img" aria-label="π₀.₅ energy per task" data-tip-name="π₀.₅" data-tip-value="5.57 kJ" data-tip-note="mean over successful episodes"></span><span class="bar-val">5.57 kJ</span></span>
-          </div>
-          <div class="bar-row" data-row="dm05">
-            <span class="bar-name"><i></i>DM0.5</span>
-            <span class="bar-plot"><span class="bar" style="--f:.2602" tabindex="0" role="img" aria-label="DM0.5 energy per task" data-tip-name="DM0.5" data-tip-value="7.27 kJ" data-tip-note="mean over successful episodes"></span><span class="bar-val">7.27 kJ</span></span>
-          </div>
-        </div>
-        <p class="verdict" aria-live="polite"><b>Averaged over successful episodes, π₀.₅ uses less energy than DM0.5.</b> Failed attempts are left out of the cost.</p>
-        <details class="data">
-          <summary>Data</summary>
-          <table>
-            <tr><th>Policy GPU energy per task</th><th>π₀.₅</th><th>DM0.5</th></tr>
-            <tr><td>Mean over successful episodes</td><td>5.57 kJ</td><td>7.27 kJ</td></tr>
-            <tr><td>All attempts divided by successes</td><td>27.94 kJ</td><td>7.27 kJ</td></tr>
-          </table>
-        </details>
-      </figure>
-
-      <figure class="card demo reveal">
-        <p class="tag"><b>03</b>Interference</p>
-        <h3>Sharing a GPU stretches the tail</h3>
-        <p class="demo-sub">Control P99 response time, SONIC next to a high-level policy on Jetson Thor</p>
-        <div class="bars">
-          <div class="bar-row">
-            <span class="bar-name"><i></i>Uncoordinated</span>
-            <span class="bar-plot"><span class="bar" style="--f:1" tabindex="0" role="img" aria-label="Uncoordinated co-execution" data-tip-name="Uncoordinated co-execution" data-tip-value="21.9 ms" data-tip-note="control P99 response time"></span><span class="bar-val">21.9 ms</span></span>
-          </div>
-          <div class="bar-row">
-            <span class="bar-name"><i class="accent"></i>Policy Backbone</span>
-            <span class="bar-plot"><span class="bar accent" style="--f:.2009" tabindex="0" role="img" aria-label="With Policy Backbone" data-tip-name="With Policy Backbone" data-tip-value="4.4 ms" data-tip-note="control P99 response time"></span><span class="bar-val">4.4 ms</span></span>
-          </div>
-        </div>
-        <p class="note">A standalone inference benchmark shows neither number. <a href="#backbone">How Policy Backbone removes the wait</a></p>
-      </figure>
-
-      <figure class="card demo reveal" style="--d:80ms">
-        <p class="tag"><b>04</b>Overhead</p>
-        <h3>Measuring barely moves the result</h3>
-        <p class="demo-sub">Native sampler on control workloads</p>
-        <dl class="stats">
-          <div><dt>1.6%</dt><dd>median change in control response time</dd></div>
-          <div><dt>4.0–4.9%</dt><dd>of one CPU core, used by the separate sampler</dd></div>
-          <div><dt>996–1,000 Hz</dt><dd>sustained against a 1 kHz target</dd></div>
-        </dl>
-        <p class="note">Request timing is taken in the evaluator process. Resource sampling runs in a separate one.</p>
-      </figure>
-    </div>
-
-    <div class="features">
-      <article class="card feature reveal">
-        <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M5 7h14M5 7l-3 7a3.5 3.5 0 0 0 6 0L5 7zM19 7l-3 7a3.5 3.5 0 0 0 6 0l-3-7zM8 21h8"/></svg></span>
-        <h3>Comparable measurements</h3>
-        <p>A unified measurement contract standardizes timing and energy boundaries, execution conditions, and aggregation rules, enabling meaningful efficiency comparisons across policies, runtimes, and hardware platforms.</p>
-        <a href="#contract">Measurement contract →</a>
-      </article>
-      <article class="card feature reveal" style="--d:60ms">
-        <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg></span>
-        <h3>Standardized tasks, realistic execution costs</h3>
-        <p>EmbodiedPerf leverages established simulation benchmarks for standardized task evaluation, while sim-for-real replay measures policy execution on target hardware with timing that accounts for the physical duration of robot actions.</p>
-        <a href="#modes">Sim-for-real replay →</a>
-      </article>
-      <article class="card feature reveal" style="--d:120ms">
-        <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l2.5-7 5 14L17 12h4"/></svg></span>
-        <h3>Interference-aware profiling</h3>
-        <p>EmbodiedPerf measures high-level policies and periodic controllers both in isolation and during shared-GPU co-execution. It captures scheduling delays, tail response times, and missed control deadlines that standalone inference benchmarks overlook.</p>
-      </article>
-      <article class="card feature reveal">
-        <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 4 14h7l-1 8 9-12h-7l1-8z"/></svg></span>
-        <h3>Low-overhead measurement</h3>
-        <p>Lightweight request instrumentation and separate resource samplers minimize measurement interference. A native sampler supports 1 kHz control profiling, with only 1.6% median response-time perturbation in validation.</p>
-      </article>
-      <article class="card feature reveal" style="--d:60ms">
-        <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2v6M15 2v6M6 8h12v4a6 6 0 0 1-12 0V8zM12 18v4"/></svg></span>
-        <h3>Easy integration and extensibility</h3>
-        <p>EmbodiedPerf integrates with existing policy and benchmark workflows through lightweight profiling hooks, without modifying policy implementations or task definitions. New policies, benchmarks, and hardware platforms can be added with minimal integration effort.</p>
-        <a href="#start">Add a workload →</a>
-      </article>
+    <div class="reveal" style="--d:80ms">
+      <p class="list-label">Contributions</p>
+      <ul class="contrib">
+        <li><b>Benchmark and methodology.</b> A unified measurement contract reports inference- and task-level latency and energy alongside task outcomes, for manipulation, whole-body control, and their co-execution on server and onboard platforms.</li>
+        <li><b>Characterization.</b> Much of an embodied task's time and energy lies outside accelerated computation, and GPU sharing inflates the control tail far more than its median.</li>
+        <li><b>Performance model.</b> An analytical model connects operator- and inference-level costs to task latency and energy. Across four optimizations, its task-latency and energy errors stay within 11.2% and 3.1%.</li>
+        <li><b>Policy Backbone.</b> A runtime that coordinates high-level policies and low-level controllers on a shared GPU. It reduces control P99 response time by up to 5.8× on Jetson Thor, relative to uncoordinated co-execution on the same backends.</li>
+      </ul>
     </div>
   </div>
 </section>
 
 <!-- ============================================================ findings -->
-<section id="findings">
+<section class="alt" id="findings">
   <div class="wrap">
     <div class="head reveal">
       <p class="kicker">Findings</p>
       <h2>Much of a task's cost lies outside the computation that accelerators speed up</h2>
-      <p class="lead">Characterizing the benchmark space shows how action execution, computational bottlenecks, power management, and GPU interference shape task efficiency and control responsiveness.</p>
     </div>
     <div class="grid-4">
       <article class="card finding reveal">
@@ -527,193 +385,31 @@
   </div>
 </section>
 
-<!-- ============================================================ contract -->
-<section class="alt" id="contract">
-  <div class="wrap">
-    <div class="head reveal">
-      <p class="kicker">Measurement contract</p>
-      <h2>One definition of a request, a task, and an energy window</h2>
-      <p class="lead">Every result reports inference latency, control response time, and task-level latency and energy together with the task outcome, with the same boundaries on every policy, runtime, and platform.</p>
-    </div>
-    <figure class="card figure reveal">
-      <div class="figure-scroll">
-        <img class="only-light" src="assets/contract-light.svg" width="1200" height="534" loading="lazy" alt="Measurement contract. For a low-rate policy, task latency and energy span every call and action of an episode, and request latency spans one call. For high-rate control, response time runs from a scheduled release to the output and request latency from dispatch to the output. A release more than one period late is skipped.">
-        <img class="only-dark" src="assets/contract-dark.svg" width="1200" height="534" loading="lazy" alt="">
-      </div>
-    </figure>
-    <div class="card reveal" style="margin-top:20px;padding:10px 12px">
-      <div class="table-wrap">
-        <table class="t">
-          <thead><tr><th>Metric</th><th>Covers</th><th>Reported as</th></tr></thead>
-          <tbody>
-            <tr><td>Request latency</td><td>One policy call, from dispatch to CPU-visible output</td><td>P50 and P99 over completed requests</td></tr>
-            <tr><td>Response time</td><td>One periodic control update, from its scheduled release to CPU-visible output, including any wait before dispatch</td><td>P50 and P99, with scheduled, completed and skipped counts</td></tr>
-            <tr><td>Task latency</td><td>The active episode, including actions and waits</td><td>Mean over successful episodes</td></tr>
-            <tr><td>Task energy</td><td>The same episode, in the energy scope of the platform</td><td>Mean over successful episodes</td></tr>
-            <tr><td>Success rate</td><td>The evaluator's own success criterion</td><td>Successes over measured attempts</td></tr>
-          </tbody>
-        </table>
-      </div>
-    </div>
-  </div>
-</section>
-
-<!-- =============================================================== modes -->
-<section id="modes">
-  <div class="wrap">
-    <div class="head reveal">
-      <p class="kicker">Execution modes</p>
-      <h2>From simulation to the robot's time base</h2>
-      <p class="lead">The same hooks measure a workload in three execution modes. Sim-for-real replay carries a simulation run onto the target hardware and onto physical action timing.</p>
-    </div>
-    <figure class="card figure reveal">
-      <div class="figure-scroll">
-        <img class="only-light" src="assets/simreal-light.svg" width="1200" height="466" loading="lazy" alt="Top: a simulation run, where policy calls alternate with simulator steps and the evaluator decides success. Three things carry over: the observations are replayed into the same policy, the executed actions set the wait after each call, and the success rate is reported from the simulation run. Bottom: the replay on the target hardware, where each call is followed by a wait that lasts the physical duration of the executed actions. Task latency and task energy span the calls and the waits.">
-        <img class="only-dark" src="assets/simreal-dark.svg" width="1200" height="466" loading="lazy" alt="">
-      </div>
-    </figure>
-    <div class="grid-3" style="margin-top:20px">
-      <article class="card mode reveal">
-        <p class="tag"><b>A</b>Simulation</p>
-        <dl>
-          <dt>What runs</dt><dd>The policy and the simulator loop, on the wall clock.</dd>
-          <dt>Why it matters</dt><dd>Established benchmarks define their tasks and success criteria in simulation, so task outcomes are standardized and repeatable. It also measures the cost of simulated evaluation and reinforcement-learning rollouts.</dd>
-        </dl>
-      </article>
-      <article class="card mode primary reveal" style="--d:60ms">
-        <p class="tag"><b>B</b>Sim-for-real replay</p>
-        <dl>
-          <dt>What runs</dt><dd>Recorded observations through the policy on the target hardware, paced by physical action durations and the control period.</dd>
-          <dt>Why it matters</dt><dd>Simulator wall clock counts simulation and rendering instead of the physical time that actions take. Replay gives task latency and energy on the target hardware with physical action timing, and needs no robot.</dd>
-        </dl>
-      </article>
-      <article class="card mode reveal" style="--d:120ms">
-        <p class="tag"><b>C</b>Real robot</p>
-        <dl>
-          <dt>What runs</dt><dd>The policy inside the robot's own feedback loop.</dd>
-          <dt>Why it matters</dt><dd>On a robot, a delay changes the observations that follow, which recorded observations cannot show. This mode measures task latency, energy and success in the closed loop.</dd>
-        </dl>
-      </article>
-    </div>
-
-    <div class="robot" id="real-robot">
-      <div class="head reveal">
-        <p class="kicker">Real-robot evaluation</p>
-        <h2>The same hooks, inside a physical feedback loop</h2>
-        <p class="lead">Here π₀.₅ executes on an RTX 5090 host and drives a Franka arm through the task "pick up the green cube".</p>
-      </div>
-      <div class="photos reveal">
-        <figure><img src="assets/real-robot-start.jpg" width="1280" height="720" loading="lazy" alt="A Franka arm grips a green cube resting on the table, before lifting."><figcaption>Before lifting</figcaption></figure>
-        <figure><img src="assets/real-robot-end.jpg" width="1280" height="720" loading="lazy" alt="The same arm holds the green cube above the table, after lifting."><figcaption>After lifting</figcaption></figure>
-      </div>
-    </div>
-  </div>
-</section>
-
-<!-- ============================================================ coverage -->
-<section class="alt" id="coverage">
-  <div class="wrap">
-    <div class="head reveal">
-      <p class="kicker">Coverage</p>
-      <h2>Manipulation, whole-body control, and both on one GPU</h2>
-      <p class="lead">Each mark is an evaluator integration against a pinned upstream revision. Co-execution runs a high-level policy and a controller as separate processes with the same request timing.</p>
-    </div>
-    <div class="card reveal" style="padding:10px 12px">
-      <div class="table-wrap">
-        <table class="t cov">
-          <thead><tr><th>Policy</th><th>LIBERO-Spatial</th><th>RoboTwin</th><th>RoboCasa</th><th>SimplerEnv</th><th>Control replay</th></tr></thead>
-          <tbody>
-            <tr class="grp"><td colspan="6">Manipulation</td></tr>
-            <tr><td>π₀.₅</td><td><span class="dot" title="covered"></span><span class="sr-only">yes</span></td><td><span class="dot" title="covered"></span><span class="sr-only">yes</span></td><td></td><td></td><td></td></tr>
-            <tr><td>DM0.5</td><td><span class="dot" title="covered"></span><span class="sr-only">yes</span></td><td><span class="dot" title="covered"></span><span class="sr-only">yes</span></td><td></td><td></td><td></td></tr>
-            <tr><td>Fast-WAM</td><td><span class="dot" title="covered"></span><span class="sr-only">yes</span></td><td><span class="dot" title="covered"></span><span class="sr-only">yes</span></td><td></td><td></td><td></td></tr>
-            <tr><td>TurboVLA</td><td><span class="dot" title="covered"></span><span class="sr-only">yes</span></td><td><span class="dot" title="covered"></span><span class="sr-only">yes</span></td><td></td><td></td><td></td></tr>
-            <tr><td>π₀</td><td></td><td></td><td><span class="dot" title="covered"></span><span class="sr-only">yes</span></td><td></td><td></td></tr>
-            <tr><td>GR00T N1.5</td><td></td><td></td><td><span class="dot" title="covered"></span><span class="sr-only">yes</span></td><td></td><td></td></tr>
-            <tr><td>RT-1-X</td><td></td><td></td><td></td><td><span class="dot" title="covered"></span><span class="sr-only">yes</span></td><td></td></tr>
-            <tr class="grp"><td colspan="6">Whole-body control</td></tr>
-            <tr><td>HOMIE</td><td></td><td></td><td></td><td></td><td><span class="dot" title="covered"></span><span class="sr-only">yes</span></td></tr>
-            <tr><td>SONIC</td><td></td><td></td><td></td><td></td><td><span class="dot" title="covered"></span><span class="sr-only">yes</span></td></tr>
-            <tr><td>Metatron</td><td></td><td></td><td></td><td></td><td><span class="dot" title="covered"></span><span class="sr-only">yes</span></td></tr>
-          </tbody>
-        </table>
-      </div>
-    </div>
-    <div class="platforms">
-      <div class="card platform reveal"><p class="tag">Server platform</p><b>NVIDIA H100</b></div>
-      <div class="card platform reveal" style="--d:60ms"><p class="tag">Onboard platform</p><b>Jetson Thor</b></div>
-      <div class="card platform reveal" style="--d:120ms"><p class="tag">Onboard platform</p><b>Jetson Orin</b></div>
-    </div>
-  </div>
-</section>
-
-<!-- ============================================================ backbone -->
-<section id="backbone">
-  <div class="wrap">
-    <div class="head reveal">
-      <p class="kicker">Policy Backbone</p>
-      <h2>A controller that no longer waits for the GPU</h2>
-      <p class="lead">Policy Backbone is a runtime that coordinates high-level policies and low-level controllers on a shared GPU. It runs one periodic control update as a compiled plan.</p>
-    </div>
-    <figure class="card figure reveal">
-      <div class="figure-scroll">
-        <img class="only-light" src="assets/backbone-light.svg" width="1200" height="474" loading="lazy" alt="Before: a control update waits for a time slice, runs its encoder, returns to the host, waits again and runs its decoder. After, with Policy Backbone: the update waits only for the running kernel, then runs encoder and decoder back to back.">
-        <img class="only-dark" src="assets/backbone-dark.svg" width="1200" height="474" loading="lazy" alt="">
-      </div>
-      <figcaption>Control priority in one execution domain removes the time-slice wait, and a single submission removes the host round trip between encoder and decoder.</figcaption>
-    </figure>
-    <div class="factors">
-      <div class="card factor reveal"><p class="big">5.0–5.8×</p><span>lower control P99 response time</span><b>Jetson Thor</b></div>
-      <div class="card factor reveal" style="--d:60ms"><p class="big">1.4–3.0×</p><span>lower control P99 response time</span><b>H100</b></div>
-      <div class="card factor reveal" style="--d:120ms"><p class="big">1.5–2.8×</p><span>lower control P99 response time</span><b>Jetson Orin</b></div>
-    </div>
-    <div class="two">
-      <article class="card prose reveal">
-        <h3>Faster at the tail on every tested policy pair</h3>
-        <p>With Policy Backbone, a controller that shares the GPU with a high-level policy responds faster at the tail on every tested policy pair, relative to uncoordinated co-execution on the same backends.</p>
-        <p><a href="https://github.com/ET823828/EmbodiedPerf/tree/main/policy_backbone"><code>policy_backbone/</code></a> holds the backend-independent part of the runtime, the plan compiler and the native executor.</p>
-      </article>
-      <article class="card prose reveal" style="--d:80ms">
-        <h3>An analytical performance model</h3>
-        <p>The execution cost breakdowns also inform a model that connects operator- and inference-level costs to task latency and energy. Given measured call and action counts, it captures the effects of four optimizations with task-latency and energy errors within 11.2% and 3.1%.</p>
-      </article>
-    </div>
-  </div>
-</section>
-
 <!-- =============================================================== start -->
-<section class="alt" id="start">
+<section id="start">
   <div class="wrap">
     <div class="head reveal">
       <p class="kicker">Get started</p>
       <h2>Three hooks attach EmbodiedPerf to an evaluation stack that already exists</h2>
-      <p class="lead">The hooks are context managers placed around the evaluator's rollout loop and the policy's inference call. The policy implementation, the task definition and the success criterion do not change.</p>
+      <p class="lead">Mark the episode, mark each policy call, and name the hardware. The policy implementation, the task definition and the success criterion do not change.</p>
     </div>
     <div class="steps">
       <article class="card step reveal">
         <span class="n">1</span>
         <div>
-          <h3>Install</h3>
-          <p>Install the package in the evaluator's Python environment. The native Linux sampler builds on first use with a C compiler.</p>
-          <div class="code"><pre><code><span class="p">$ </span>git clone https://github.com/ET823828/EmbodiedPerf.git
+          <h3>Install and run an example</h3>
+          <p>The example runs end to end with a stand-in policy, so it needs no simulator, checkpoint or GPU.</p>
+          <div class="code"><pre><code><span class="p">$ </span>git clone https://github.com/yichongzhang1116/EmbodiedPerf.git
 <span class="p">$ </span>cd EmbodiedPerf
-<span class="p">$ </span>python -m pip install .</code></pre></div>
+<span class="p">$ </span>python -m pip install .
+<span class="p">$ </span>python examples/minimal_policy.py --output run/minimal</code></pre></div>
         </div>
       </article>
       <article class="card step reveal">
         <span class="n">2</span>
         <div>
-          <h3>Run an example</h3>
-          <p>Two examples run end to end with a stand-in policy, so they need no simulator, checkpoint or GPU. Each prints its summary and writes it next to the raw traces.</p>
-          <div class="code"><pre><code><span class="p">$ </span>python examples/minimal_policy.py --output run/minimal
-<span class="p">$ </span>python examples/minimal_control.py --output run/minimal-control</code></pre></div>
-        </div>
-      </article>
-      <article class="card step reveal">
-        <span class="n">3</span>
-        <div>
           <h3>Add your own policy or benchmark</h3>
-          <p>Mark the episode, mark each policy call, and name the hardware. That is the whole integration.</p>
+          <p>The hooks are context managers placed around the evaluator's rollout loop and the policy's inference call.</p>
           <div class="code"><pre><code>config = ProfilerConfig(output_dir=<span class="s">"run"</span>, benchmark=<span class="s">"MyBenchmark"</span>, model=<span class="s">"my-policy"</span>,
                         **hardware_options(<span class="s">"auto"</span>))                  <span class="h"># 3. collectors</span>
 <span class="k">with</span> Profiler(config) <span class="k">as</span> profiler:
@@ -724,18 +420,15 @@
                 actions = policy.infer(observation)
             ...
             episode.finish(success=success)                          <span class="h"># 1. evaluator's outcome</span></code></pre></div>
-          <div class="figure-scroll">
-            <img class="only-light" src="assets/integration-light.svg" width="1200" height="352" loading="lazy" alt="Three hooks attach EmbodiedPerf to an existing evaluation stack. Episode hooks attach to the evaluator loop, call hooks to the policy inference call, and collectors to the hardware. All three feed the EmbodiedPerf profiler, which writes summary.json, traces.jsonl and requests.csv.">
-            <img class="only-dark" src="assets/integration-dark.svg" width="1200" height="352" loading="lazy" alt="">
-          </div>
         </div>
       </article>
     </div>
+    <p class="more reveal">The <a href="https://github.com/yichongzhang1116/EmbodiedPerf">repository</a> also holds a control example, the evaluator integrations, and the backend-independent core of Policy Backbone in <a href="https://github.com/yichongzhang1116/EmbodiedPerf/tree/main/policy_backbone"><code>policy_backbone/</code></a>.</p>
   </div>
 </section>
 
 <!-- =============================================================== paper -->
-<section id="paper">
+<section class="alt" id="paper">
   <div class="wrap">
     <div class="card paper reveal">
       <div>
@@ -744,7 +437,7 @@
         <!-- PAPER-LINK 2 of 2. When the paper is public, replace the sentence below with the link and a BibTeX entry. -->
         <p>The paper that describes EmbodiedPerf and Policy Backbone is coming soon. This page will link to it and give a citation entry.</p>
       </div>
-      <a class="pill" href="https://github.com/ET823828/EmbodiedPerf">
+      <a class="pill" href="https://github.com/yichongzhang1116/EmbodiedPerf">
         <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 .5a11.5 11.5 0 0 0-3.64 22.41c.58.1.79-.25.79-.56v-2c-3.2.7-3.88-1.36-3.88-1.36-.52-1.33-1.28-1.69-1.28-1.69-1.05-.71.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.29 1.19-3.09-.12-.3-.52-1.47.11-3.06 0 0 .97-.31 3.18 1.18a11 11 0 0 1 5.78 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.06.74.8 1.19 1.83 1.19 3.09 0 4.42-2.69 5.39-5.26 5.68.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .5z"/></svg>
         Code on GitHub
       </a>
@@ -758,7 +451,7 @@
   <div class="wrap foot">
     <span>EmbodiedPerf · released under the MIT License</span>
     <nav aria-label="Footer">
-      <a href="https://github.com/ET823828/EmbodiedPerf">GitHub</a>
+      <a href="https://github.com/yichongzhang1116/EmbodiedPerf">GitHub</a>
       <a href="#top">Back to top</a>
     </nav>
   </div>

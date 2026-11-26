@@ -7,7 +7,7 @@
 </p>
 
 <p align="center">
-  <a href="https://et823828.github.io/EmbodiedPerf/"><b>Project page</b></a> ·
+  <a href="https://yichongzhang1116.github.io/EmbodiedPerf/"><b>Project page</b></a> ·
   <a href="#why-embodiedperf"><b>Why</b></a> ·
   <a href="#policy-backbone"><b>Policy Backbone</b></a> ·
   <a href="#measurement-contract"><b>Contract</b></a> ·
@@ -20,7 +20,7 @@
   <a href="https://arxiv.org/abs/XXXX.XXXXX"><img alt="Paper on arXiv" src="https://img.shields.io/badge/arXiv-XXXX.XXXXX-b31b1b?style=flat-square&logo=arxiv&logoColor=white"></a>
 -->
 <p align="center">
-  <a href="https://et823828.github.io/EmbodiedPerf/"><img alt="Project page" src="https://img.shields.io/badge/project-page-2a78d6?style=flat-square"></a>
+  <a href="https://yichongzhang1116.github.io/EmbodiedPerf/"><img alt="Project page" src="https://img.shields.io/badge/project-page-2a78d6?style=flat-square"></a>
   <a href="#paper"><img alt="Paper: coming soon" src="https://img.shields.io/badge/paper-coming%20soon-8b949e?style=flat-square"></a>
   <img alt="Python 3.8+" src="https://img.shields.io/badge/python-3.8%2B-3776ab?style=flat-square&logo=python&logoColor=white">
   <img alt="Linux" src="https://img.shields.io/badge/os-Linux-4b535d?style=flat-square&logo=linux&logoColor=white">

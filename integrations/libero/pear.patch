@@ -1,0 +1,240 @@
+diff --git a/pear/eval/profile_libero.py b/pear/eval/profile_libero.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..3c57d7209e174eeebef29798774ea988ed045469
+--- /dev/null
++++ b/pear/eval/profile_libero.py
+@@ -0,0 +1,234 @@
++"""Record a LIBERO trial or profile local PEAR inference on a successful recording."""
++
++import argparse
++import base64
++import json
++from pathlib import Path
++from urllib.request import Request, urlopen
++
++from embodiedperf.replay import ReplayStep, replay_episode
++
++from embodiedperf.integrations import evaluator_profiler
++from pear.agent_loop.episode import Episode
++from pear.agent_loop.protocol import InvalidAction, JsonBlockProtocol
++from pear.envs.libero.env import LiberoEnv
++
++IMAGE = "<|vision_start|><|image_pad|><|vision_end|>"
++REMINDER = (
++    "The current camera frames follow. End your response with one json block containing the next action."
++)
++MODEL = "Qwen3.8-27B-PEAR"
++
++
++def save(path, value):
++    path.write_text(json.dumps(value) + "\n")
++
++
++def load(path):
++    return json.loads(path.read_bytes())
++
++
++def request(url, marker, prompt, images, seed, budget):
++    if prompt.count(IMAGE) != len(images):
++        raise ValueError("The camera frames do not match the prompt")
++    payload = {
++        "prompt": {"prompt_string": prompt.replace(IMAGE, marker), "multimodal_data": images},
++        "temperature": 1.0,
++        "top_p": 0.95,
++        "top_k": 0,
++        "min_p": 0.0,
++        "repeat_penalty": 1.0,
++        "presence_penalty": 0,
++        "frequency_penalty": 0,
++        "seed": seed,
++        "n_predict": budget,
++        "cache_prompt": True,
++        "return_tokens": True,
++        "id_slot": 0,
++        "stream": False,
++    }
++    return Request(
++        url + "/completion", data=json.dumps(payload).encode(), headers={"Content-Type": "application/json"}
++    )
++
++
++def complete(query):
++    with urlopen(query, timeout=14400) as response:
++        return json.load(response)
++
++
++def parse_action(answer):
++    if answer.get("truncated") or answer.get("stop_type") == "limit":
++        raise ValueError("PEAR reached its token limit")
++    blocks = JsonBlockProtocol.JSON_BLOCK_PATTERN.findall(answer["content"].rpartition("</think>")[2])
++    if not blocks:
++        raise InvalidAction("PEAR returned no JSON action")
++    action = json.loads(blocks[-1])
++    JsonBlockProtocol.check_action(action, LiberoEnv.SCHEMA)
++    return action
++
++
++def record(args, marker):
++    from jinja2 import Environment, TemplateError
++
++    def raise_exception(message):
++        raise TemplateError(message)
++
++    template_env = Environment(trim_blocks=True, lstrip_blocks=True)
++    template_env.globals["raise_exception"] = raise_exception
++    template = template_env.from_string(args.chat_template.read_text())
++    system_template = (Path(__file__).resolve().parents[1] / "envs/system_prompt.md").read_text()
++    args.trajectory.mkdir(parents=True)  # preserve existing recordings
++    identity = {"suite": args.suite, "task_id": args.task, "trial_id": args.trial}
++    episode = Episode(identity)
++    env = LiberoEnv(**identity)
++    result = env.rollout([], None)
++    system = JsonBlockProtocol.system_prompt(
++        system_template, env.environment_prompt(result), result["instruction"]
++    )
++    images = []
++    prompt = previous = ""
++    budget = 256000
++    first_input = None
++    turn = 0
++    while not episode.done:
++        turn += 1
++        folder = args.trajectory / f"turn_{turn:03}"
++        folder.mkdir()
++        parts = [{"type": "text", "text": JsonBlockProtocol.turn_text(result["state"], REMINDER)}]
++        for name, image in zip(env.CAMERAS, result["images"], strict=True):
++            path = folder / f"{name}.png"
++            image.save(path)
++            images.append(base64.b64encode(path.read_bytes()).decode("ascii"))
++            parts.extend([{"type": "text", "text": f"[{name}]"}, {"type": "image"}])
++        rendered = template.render(
++            messages=[{"role": "system", "content": system}, {"role": "user", "content": parts}],
++            enable_thinking=True,
++            add_generation_prompt=True,
++        )
++        if turn == 1:
++            prompt = rendered
++        else:
++            prompt += previous + "<|im_end|>\n" + rendered[rendered.index("<|im_start|>user\n") :]
++        (folder / "input_prompt.txt").write_text(prompt)
++        seed = args.seed + turn - 1
++        answer = complete(request(args.url, marker, prompt, images, seed, budget))
++        save(folder / "response.json", {"generation_settings": {"seed": seed, "n_predict": budget}})
++        previous = answer["content"]
++        if first_input is None:
++            first_input = answer["tokens_evaluated"]
++        budget = 256000 - (answer["tokens_evaluated"] - first_input + answer["timings"]["predicted_n"])
++        try:
++            if budget <= 0:
++                raise ValueError("episode response budget exhausted")
++            action = parse_action(answer)
++        except ValueError as exc:
++            print(f"Trial ended at turn {turn}: {exc}")
++            break
++        result = env.rollout(episode.actions, action)
++        episode.update(result)
++        save(folder / "action.json", action)
++        save(folder / "receipt.json", {"executed": result["executed"]})
++    save(args.trajectory / "result.json", dict(episode.record(), model_requests=turn))
++    print(f"Recorded {turn} requests, {len(episode.actions)} native steps, success={episode.success}")
++
++
++def replay(args, marker):
++    source = load(args.trajectory / "result.json")
++    if source["success"] is not True:
++        raise ValueError("Paced replay requires a successful source episode")
++    steps = []
++    images = []
++    native_steps = 0
++    for turn in range(1, source["model_requests"] + 1):
++        folder = args.trajectory / f"turn_{turn:03}"
++        for camera in LiberoEnv.CAMERAS:
++            images.append(base64.b64encode((folder / f"{camera}.png").read_bytes()).decode("ascii"))
++        settings = load(folder / "response.json")["generation_settings"]
++        query = request(
++            args.url,
++            marker,
++            (folder / "input_prompt.txt").read_text(),
++            images,
++            settings["seed"],
++            settings["n_predict"],
++        )
++        count = load(folder / "receipt.json")["executed"]
++        if type(count) is not int or count < 0:
++            raise ValueError(f"Invalid native step count on turn {turn}")
++        native_steps += count
++        steps.append(ReplayStep((query, load(folder / "action.json")), 1 / 20 if count else 0, True))
++        steps.extend(ReplayStep(None, 1 / 20, False) for _ in range(count - 1))
++    if not steps or native_steps != source["executed_steps"]:
++        raise ValueError("Incomplete LIBERO episode")
++
++    requests = []
++
++    def infer(observation):
++        query, expected = observation
++        answer = complete(query)
++        action = parse_action(answer)
++        requests.append(
++            {"timings": answer["timings"], "action": action, "matches_source_action": (action == expected)}
++        )
++        return action
++
++    env = source["env"]
++    name = f"{env['suite']}/{env['task_id']}/{env['trial_id']}"
++    args.output.mkdir(parents=True)
++    identity = {
++        "task_id": f"{env['suite']}/{env['task_id']}",
++        "repeat_id": env["trial_id"],
++        "source_uid": source["uid"],
++    }
++    with evaluator_profiler(
++        "LIBERO",
++        identity,
++        output_dir=args.output,
++        model=MODEL,
++        checkpoint=MODEL,
++        hardware=args.hardware,
++        metadata={
++            "source_successes": 1,
++            "source_attempts": 1,
++            "source_population": "selected source episode",
++            "engine": "llama.cpp",
++            "native_steps": native_steps,
++            "physical_hz": 20,
++        },
++    ) as profiler:
++        replay_episode(profiler, name, steps, infer)
++    save(args.output / "requests.json", requests)
++
++
++def main():
++    parser = argparse.ArgumentParser(description=__doc__)
++    modes = parser.add_subparsers(dest="mode", required=True)
++    capture = modes.add_parser(
++        "record", help="generate a source trajectory with the native LIBERO environment"
++    )
++    capture.add_argument("--chat-template", type=Path, required=True)
++    capture.add_argument("--suite", default="libero_spatial")
++    capture.add_argument("--task", type=int, default=0)
++    capture.add_argument("--trial", type=int, default=0)
++    capture.add_argument("--seed", type=int, default=7)
++    profile = modes.add_parser("replay", help="time fresh PEAR requests on a recorded trajectory")
++    profile.add_argument("--output", type=Path, required=True)
++    profile.add_argument("--hardware", choices=("auto", "thor", "orin", "h100", "cpu"), default="auto")
++    for command in (capture, profile):
++        command.add_argument("--trajectory", type=Path, required=True)
++        command.add_argument(
++            "--url", default="http://127.0.0.1:8080", help="multimodal llama-server base URL"
++        )
++    args = parser.parse_args()
++    args.url = args.url.rstrip("/")
++    with urlopen(args.url + "/props", timeout=10) as response:
++        marker = json.load(response)["media_marker"]
++    if args.mode == "record":
++        record(args, marker)
++    else:
++        replay(args, marker)
++
++
++if __name__ == "__main__":
++    main()

@@ -1,0 +1,278 @@
+diff --git a/examples/profile_robodojo_replay.py b/examples/profile_robodojo_replay.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..63ff7194da6a21d970e30fe587a0ef549967195e
+--- /dev/null
++++ b/examples/profile_robodojo_replay.py
+@@ -0,0 +1,272 @@
++"""Profile fresh Responses calls on a published, synchronous OpenRUA RoboDojo episode."""
++
++import argparse
++import base64
++import json
++import os
++from pathlib import Path
++from uuid import uuid4
++
++from embodiedperf.replay import ReplayStep, replay_episode
++from uni_robot_agent.agents.codex.model_binding import CodexResponsesBinding
++from uni_robot_agent.provider.client import ModelClient
++from uni_robot_agent.provider.protocols.sse import decode_events
++
++from embodiedperf.integrations import evaluator_profiler
++
++
++def load(path):
++    return json.loads(path.read_bytes())
++
++
++def content(parts, images_dir, *, assistant=False):
++    result = []
++    for part in parts:
++        if part["type"] == "text":
++            result.append({"type": "output_text" if assistant else "input_text", "text": part["text"]})
++        elif part["type"] == "image" and not assistant:
++            digest = part["source_sha256"]
++            if len(digest) != 64 or any(ch not in "0123456789abcdef" for ch in digest):
++                raise ValueError("Invalid observation identifier")
++            data = (images_dir / f"{digest}.jpg").read_bytes()
++            image_url = "data:image/jpeg;base64," + base64.b64encode(data).decode("ascii")
++            result.append({"type": "input_image", "image_url": image_url})
++        else:
++            raise ValueError(f"Unsupported transcript part: {part['type']}")
++    return result
++
++
++def tool_schemas(robot_tools):
++    # The export contains the robot schemas. It also records calls to the SDK's
++    # local shell tool, whose schema is reconstructed for this replay profile.
++    shell = {
++        "type": "function",
++        "name": "exec_command",
++        "description": "Run a command in a PTY, returning output or a session ID for ongoing interaction.",
++        "parameters": {
++            "type": "object",
++            "required": ["cmd"],
++            "properties": {
++                "cmd": {"type": "string"},
++                "workdir": {"type": "string"},
++                "yield_time_ms": {"type": "number"},
++                "max_output_tokens": {"type": "number"},
++                "tty": {"type": "boolean"},
++                "shell": {"type": "string"},
++                "login": {"type": "boolean"},
++            },
++        },
++    }
++    functions = [
++        {
++            "type": "function",
++            "name": t["name"],
++            "description": t["description"],
++            "parameters": t["input_schema"],
++        }
++        for t in robot_tools
++    ]
++    return [
++        {
++            "type": "namespace",
++            "name": "mcp__uni_robot_agent",
++            "description": "Tools for the uni_robot_agent MCP server.",
++            "tools": functions,
++        },
++        shell,
++    ]
++
++
++def prepare(episode_dir, session_id):
++    detail = episode_dir / "detail"
++    protocol = load(detail / "protocol.json")
++    verdict = load(detail / "verdict.json")
++    evidence = load(episode_dir / "evidence.json")
++    if (
++        protocol["mode"],
++        protocol["tool_return_mode"],
++        protocol["tool_profile"],
++        protocol["context_policy"],
++    ) != ("stepped", "immediate", "clean", "identity"):
++        raise ValueError("Expected a synchronous, clean-tool, identity-context episode")
++    if verdict["success"] is not True or protocol["control_frequency_hz"] <= 0:
++        raise ValueError("A successful source episode with positive control frequency is required")
++
++    entries = load(detail / "transcript.json")["entries"]
++    instructions, schemas = entries[0]["parts"]
++    tools = tool_schemas(json.loads(schemas["text"]))
++    history = []
++    turns = []
++    counts = []
++    native_steps = 0
++    new_input = False
++    for entry in entries[1:]:
++        role, parts = entry["role"], entry["parts"]
++        if role == "execution":
++            receipt = json.loads(parts[0]["text"])
++            cumulative = receipt.get("state", {}).get("native_steps", native_steps)
++            if not counts or type(cumulative) is not int or cumulative < native_steps:
++                raise ValueError("Execution receipt has no dispatch or an invalid step count")
++            counts[-1] += cumulative - native_steps
++            native_steps = cumulative
++        elif role == "user":
++            history.append({"role": "user", "content": content(parts, detail / "observations")})
++            new_input = True
++        elif role == "toolResult":
++            history.append(
++                {
++                    "type": "function_call_output",
++                    "call_id": entry["toolCallId"],
++                    "output": content(parts, detail / "observations"),
++                }
++            )
++            new_input = True
++        elif role == "assistant":
++            if new_input:
++                # Subsequent requests use the published history, including its tool results.
++                turns.append(
++                    {
++                        "model": evidence["model"],
++                        "instructions": instructions["text"],
++                        "input": history.copy(),
++                        "tools": tools,
++                        "tool_choice": "auto",
++                        "parallel_tool_calls": True,
++                        "stream": True,
++                        "store": False,
++                        "reasoning": {"effort": evidence["effort"]},
++                        "prompt_cache_key": session_id,
++                    }
++                )
++                counts.append(0)
++                new_input = False
++            if "tool" in entry:
++                call = parts[0]
++                item = {
++                    "type": "function_call",
++                    "call_id": call["callID"],
++                    "name": call["name"],
++                    "arguments": json.dumps(call["input"], ensure_ascii=False),
++                }
++                if call.get("namespace"):
++                    item["namespace"] = call["namespace"]
++            else:
++                item = {
++                    "type": "message",
++                    "role": "assistant",
++                    "content": content(parts, detail / "observations", assistant=True),
++                }
++                if entry.get("phase"):
++                    item["phase"] = entry["phase"]
++            history.append(item)
++        else:
++            raise ValueError(f"Unsupported transcript role: {role}")
++
++    if (
++        not turns
++        or len(turns) != evidence["result"]["usage"]["completed_responses"]
++        or native_steps != verdict["steps"]
++    ):
++        raise ValueError("Transcript dispatch or native step count differs from the source run")
++    period = 1 / protocol["control_frequency_hz"]
++    plan = []
++    for body, count in zip(turns, counts, strict=True):
++        plan.append(ReplayStep(body, period if count else 0, True))
++        plan.extend(ReplayStep(None, period, False) for _ in range(count - 1))
++    return evidence, protocol, plan
++
++
++def connection(auth, session_id):
++    headers = {"Content-Type": "application/json", "Accept": "text/event-stream", "session_id": session_id}
++    if auth == "codex":
++        # File-backed Codex login. This bearer is sent only to the first-party Codex origin.
++        account_dir = Path(os.environ.get("CODEX_HOME", Path.home() / ".codex"))
++        tokens = load(account_dir / "auth.json")["tokens"]
++        headers.update(
++            {
++                "Authorization": "Bearer " + tokens["access_token"],
++                "ChatGPT-Account-ID": tokens["account_id"],
++                "originator": "codex_cli_rs",
++            }
++        )
++        return "https://chatgpt.com/backend-api/codex", headers
++    headers["Authorization"] = "Bearer " + os.environ["OPENAI_API_KEY"]
++    return "https://api.openai.com/v1", headers
++
++
++def main():
++    parser = argparse.ArgumentParser(description=__doc__)
++    parser.add_argument(
++        "--episode-dir", type=Path, required=True, help="export containing evidence.json and detail/"
++    )
++    parser.add_argument("--output", type=Path, required=True)
++    parser.add_argument("--auth", choices=("api-key", "codex"), default="api-key")
++    parser.add_argument("--hardware", choices=("auto", "thor", "orin", "h100", "cpu"), default="auto")
++    args = parser.parse_args()
++    session_id = str(uuid4())
++    evidence, protocol, plan = prepare(args.episode_dir, session_id)
++    origin, headers = connection(args.auth, session_id)
++    args.output.mkdir(parents=True)
++    client = ModelClient(origin, request_timeout_s=600, max_retries=0)
++    binding = CodexResponsesBinding()
++    receipts = []
++
++    def infer(body):
++        reply = client.request(body, headers=headers)
++        if reply.status != 200:
++            raise RuntimeError(f"Responses API returned HTTP {reply.status}")
++        events, _ = decode_events(reply.body) or ([], False)
++        terminal = next(
++            (event["response"] for event in events if event.get("type") == "response.completed"), None
++        )
++        if not terminal or terminal.get("status") != "completed":
++            raise RuntimeError("Responses stream ended without a completed response")
++        prepared = binding.prepare_response(reply.body, f"replay-{len(receipts) + 1}", {})
++        binding.response_written(prepared)
++        visible = [
++            i for i in terminal["output"] if i["type"] in ("message", "function_call", "custom_tool_call")
++        ]
++        if not visible:
++            raise RuntimeError("Completed response contained no visible decision")
++        receipts.append(
++            {
++                "id": terminal["id"],
++                "model": terminal.get("model"),
++                "usage": terminal["usage"],
++                "output": visible,
++            }
++        )
++        return prepared
++
++    identity = {
++        "task_id": evidence["task"],
++        "repeat_id": protocol["seed"],
++        "layout": protocol["effective_layout"],
++    }
++    metadata = {
++        "source_successes": 1,
++        "source_attempts": 1,
++        "source_population": "selected source episode",
++        "energy_scope": "client only",
++        "physical_hz": protocol["control_frequency_hz"],
++        "native_steps": evidence["result"]["steps"],
++        "reasoning_effort": evidence["effort"],
++    }
++    try:
++        with evaluator_profiler(
++            "RoboDojo",
++            identity,
++            output_dir=args.output,
++            model=evidence["model"],
++            checkpoint=evidence["model"],
++            hardware=args.hardware,
++            metadata=metadata,
++        ) as profiler:
++            replay_episode(profiler, evidence["task"], plan, infer)
++    finally:
++        client.close()
++    (args.output / "requests.json").write_text(json.dumps(receipts, indent=2) + "\n")
++
++
++if __name__ == "__main__":
++    main()

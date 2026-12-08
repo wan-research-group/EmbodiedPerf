@@ -30,6 +30,58 @@ git -C "$ROBOTWIN_PATH" apply /absolute/path/to/integrations/robotwin/pi05.patch
 
 For a policy server on the evaluator host, select the physical policy GPU for energy accounting. The LIBERO π₀.₅ and TurboVLA hooks accept `--embodiedperf-gpu-id`, dexbotic accepts `embodiedperf_gpu_id` in its YAML, and the shared RoboTwin hook accepts the `embodiedperf_gpu_ids` list in its deployment YAML. For a server on another host, the client records round-trip latency and its local sampler measures the client host. Collect policy energy on the server.
 
+## Robot-use agent replay
+
+These upstream entry points preload the observations from one successful episode, send fresh model requests and use the recorded control-step counts to pace actions. The source simulator supplies the task verdict. The generated actions are saved for inspection.
+
+| Evaluator | Model placement | Patch base | Patch |
+| --- | --- | --- | --- |
+| LIBERO-Spatial with PEAR | Local multimodal llama.cpp server | [PEAR 88675f7](https://github.com/mit-han-lab/pear/tree/88675f7f3bea834d474fe33d41bb294b1798a1bc) | [PEAR](libero/pear.patch) |
+| RoboDojo with uni-robot-agent | Cloud Responses API | [uni-robot-agent a60cf70](https://github.com/Open-RUA/uni-robot-agent/tree/a60cf700a2ff2f97bc330900eaebec2a122baf9d) | [uni-robot-agent](robodojo/uni-robot-agent.patch) |
+
+Set `EMBODIEDPERF` to the absolute path of this repository. In each upstream checkout at the listed revision, install its dependencies and run `python -m pip install "$EMBODIEDPERF"` in the Python environment that runs the entry point. Use a fresh output directory for each run.
+
+### Local PEAR on LIBERO
+
+Apply the patch in the PEAR checkout. Start a multimodal llama.cpp server with the PEAR model and its matching vision projector. The measured deployment used BF16 GGUF conversions of [Qwen3.8-27B-PEAR](https://huggingface.co/mit-han-lab/Qwen3.8-27B-PEAR/tree/65176e435e5fa80a059ebfafaf8215e6ad00a83e) and [llama.cpp 18264f8](https://github.com/ggml-org/llama.cpp/tree/18264f8ee545896fbca793f5ddeb48b4e53d5d4b). Supply the server URL and the original checkpoint's chat template.
+
+```sh
+git apply "$EMBODIEDPERF/integrations/libero/pear.patch"
+# Run the server in a separate terminal.
+llama-server -m "$PEAR_GGUF" --mmproj "$PEAR_MMPROJ" --alias Qwen3.8-27B-PEAR \
+    -ngl 99 -np 1 -c 262144 -fa on --fit off --no-context-shift --port 8080
+```
+
+From the PEAR checkout, the following commands record one native simulator trial and then profile the recorded trajectory at 20 Hz. Use the LIBERO Python environment for recording. If you already have a successful recording from this entry point, run the replay command directly.
+
+```sh
+python -m pear.eval.profile_libero record --trajectory data/pear-spatial-0 \
+    --chat-template "$PEAR_CHECKPOINT/chat_template.jinja" --suite libero_spatial --task 0 --trial 0
+python -m pear.eval.profile_libero replay --trajectory data/pear-spatial-0 \
+    --url http://127.0.0.1:8080 --output runs/pear --hardware thor
+```
+
+Recording stores the prompt, both camera views, generation settings, parsed action and native step count for each dispatch. Replay times the request through decoding and validation of the returned action. `runs/pear/requests.json` includes each fresh action, its match to the recording and the model server's token and timing counters.
+
+### Cloud Astra on RoboDojo
+
+Apply the patch in the uni-robot-agent checkout. The example below uses the [published OpenRUA recording](https://huggingface.co/datasets/stacx-lab/kinex-benchmark-robodojo-robocasa/tree/2cdff17c8005956da618e24ddd6e51e5a6a82482/v5/openrua-clean-identity-astra-medium/episodes/20-general_pickup) of a white toy car pickup, with GPT-6 Astra, medium reasoning effort and a 25 Hz control loop. Download the episode's evidence, protocol, verdict, transcript and exported camera images with the Hugging Face CLI.
+
+```sh
+git apply "$EMBODIEDPERF/integrations/robodojo/uni-robot-agent.patch"
+episode=v5/openrua-clean-identity-astra-medium/episodes/20-general_pickup
+hf download stacx-lab/kinex-benchmark-robodojo-robocasa --repo-type dataset \
+    --revision 2cdff17c8005956da618e24ddd6e51e5a6a82482 --local-dir data/robodojo \
+    --include "$episode/evidence.json" "$episode/detail/*.json" "$episode/detail/observations/*.jpg"
+python examples/profile_robodojo_replay.py --episode-dir "data/robodojo/$episode" \
+    --auth codex --output runs/robodojo --hardware thor
+```
+
+`--auth codex` uses a current file-backed Codex login in `CODEX_HOME` or `~/.codex` with access to the recorded model. For an OpenAI API account with matching model access, select `--auth api-key` and set `OPENAI_API_KEY`. The uni-robot-agent Responses client reads each stream through completion and the Codex binding decodes the tool calls. The driver reconstructs the visible history from the export, including the robot tool schemas and a reconstructed SDK shell-tool schema. Each later observation comes from the recording. `runs/robodojo/requests.json` contains provider response IDs, usage and visible outputs.
+
+Both commands write the SDK summary to `<output>/embodiedperf/report/summary.json` and the trace to `<output>/embodiedperf/traces.jsonl`. Select `--hardware cpu` for timing without device energy sampling. For cloud inference, device energy covers the client host.
+
+
 ## Standalone whole-body control
 
 | Policy | Patch base | Replay entry point added by the patch |

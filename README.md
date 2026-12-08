@@ -190,6 +190,7 @@ Every run reports the same metrics with the same boundaries.
 Each mark is an evaluator patch against a pinned upstream revision. [integrations/README.md](integrations/README.md) lists the revisions and the commands.
 
 - **Manipulation.** The functions in `embodiedperf.integrations.manipulation` call loaded policies or the DM0.5 HTTP endpoint. Preserve the upstream reset and observation-history updates when using a stateful policy.
+- **Robot-use agent replay.** PEAR on LIBERO-Spatial uses a local multimodal model. RoboDojo with uni-robot-agent uses the cloud Responses API. Both integrations profile fresh model calls on recorded observations. [Patch bases and replay commands](integrations/README.md#robot-use-agent-replay)
 - **Whole-body control.** HOMIE balance/walk, SONIC decoder or encoder plus decoder, and Metatron. `embodiedperf.integrations.wbc` accepts ONNX Runtime sessions or the loaded native Metatron PyTorch prior.
 
 The evaluator supplies its existing model dependencies, sessions, observations and checkpoints.

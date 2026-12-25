@@ -15,12 +15,9 @@
   <a href="#paper"><b>Paper</b></a>
 </p>
 
-<!-- PAPER-LINK 1 of 2. When the paper is public, replace the first badge below with:
-  <a href="https://arxiv.org/abs/XXXX.XXXXX"><img alt="Paper on arXiv" src="https://img.shields.io/badge/arXiv-XXXX.XXXXX-b31b1b?style=flat-square&logo=arxiv&logoColor=white"></a>
--->
 <p align="center">
   <a href="https://wan-research-group.github.io/EmbodiedPerf/"><img alt="Project page" src="https://img.shields.io/badge/project-page-2a78d6?style=flat-square"></a>
-  <a href="#paper"><img alt="Paper: coming soon" src="https://img.shields.io/badge/paper-coming%20soon-8b949e?style=flat-square"></a>
+  <a href="https://arxiv.org/abs/2612.40954"><img alt="arXiv:2612.40954" src="https://img.shields.io/badge/arXiv-2612.40954-b31b1b?style=flat-square&logo=arxiv&logoColor=white"></a>
   <img alt="Python 3.8+" src="https://img.shields.io/badge/python-3.8%2B-3776ab?style=flat-square&logo=python&logoColor=white">
   <img alt="Linux" src="https://img.shields.io/badge/os-Linux-4b535d?style=flat-square&logo=linux&logoColor=white">
   <img alt="Platforms: H100, Jetson Thor, Jetson Orin" src="https://img.shields.io/badge/platforms-H100%20%C2%B7%20Jetson%20Thor%20%C2%B7%20Jetson%20Orin-76b900?style=flat-square&logo=nvidia&logoColor=white">
@@ -29,7 +26,7 @@
 
 **EmbodiedPerf** is a benchmark suite and methodology for **measuring, understanding, and optimizing the execution efficiency of embodied AI systems**. This repository holds its code: the profiling SDK, the evaluator integrations, runnable examples, and the core of the Policy Backbone runtime.
 
-The motivation, the findings and the results are on the [project page](https://wan-research-group.github.io/EmbodiedPerf/) and in the [paper](#paper).
+The motivation, the findings and the results are on the [project page](https://wan-research-group.github.io/EmbodiedPerf/) and in the [paper](https://arxiv.org/abs/2612.40954).
 
 ## Repository layout
 
@@ -203,8 +200,24 @@ Policy Backbone is a runtime that coordinates a high-level policy and a low-leve
 
 ## Paper
 
-<!-- PAPER-LINK 2 of 2. When the paper is public, replace the sentence below with the link and a BibTeX entry. -->
-The paper that describes EmbodiedPerf and Policy Backbone is coming soon. This section will link to it and give a citation entry.
+**[From Policies to Systems: Characterizing and Optimizing Embodied AI Execution with EmbodiedPerf](https://arxiv.org/abs/2612.40954)**
+
+Yichong Zhang, Jiayi Qian, Yanxiang Zhu, Zizhuo Wang, Jason Jabbour, Zishen Wan
+
+[arXiv:2612.40954](https://arxiv.org/abs/2612.40954) · [PDF](https://arxiv.org/pdf/2612.40954)
+
+```bibtex
+@misc{zhang2026policiessystemscharacterizingoptimizing,
+  title={From Policies to Systems: Characterizing and Optimizing Embodied {AI} Execution with {EmbodiedPerf}},
+  author={Yichong Zhang and Jiayi Qian and Yanxiang Zhu and
+          Zizhuo Wang and Jason Jabbour and Zishen Wan},
+  year={2026},
+  eprint={2612.40954},
+  archivePrefix={arXiv},
+  primaryClass={cs.RO},
+  url={https://arxiv.org/abs/2612.40954},
+}
+```
 
 ## License
 

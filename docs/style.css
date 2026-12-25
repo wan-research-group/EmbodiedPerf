@@ -405,10 +405,6 @@ code, pre, kbd { font-family: var(--mono); }
 .btn-primary:hover { background: var(--h-btn-hover); }
 .btn-ghost { background: var(--h-ghost-bg); color: var(--h-text); border-color: var(--h-ghost-edge); }
 .btn-ghost:hover { background: var(--h-soft-2); }
-.btn-soon { background: transparent; color: var(--h-text-3); border-color: var(--h-edge); cursor: default; }
-.btn-soon:hover { transform: none; }
-.btn-soon i { width: 7px; height: 7px; border-radius: 50%; background: #f08a2e; box-shadow: 0 0 0 4px rgba(240, 138, 46, .18); }
-.btn small { font-weight: 550; font-size: 13px; color: var(--h-muted); }
 
 .stage {
   margin: 56px auto 0; padding: 22px 22px 16px; border-radius: 20px; text-align: left;
@@ -490,7 +486,12 @@ p { text-wrap: pretty; }
 
 /* paper */
 .paper { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 28px; align-items: center; padding: 34px; }
-.paper p { margin-top: 10px; color: var(--text-2); }
+.paper h2 { font-size: clamp(24px, 3vw, 34px); line-height: 1.16; }
+.paper h2 a { color: inherit; }
+.paper p:not(.kicker) { margin-top: 10px; color: var(--text-2); }
+.paper details { grid-column: 1 / -1; min-width: 0; border-top: 1px solid var(--edge); padding-top: 18px; }
+.paper summary { width: fit-content; cursor: pointer; font-weight: 650; color: var(--link); }
+.paper pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .pill { display: inline-flex; align-items: center; gap: 9px; height: 44px; padding: 0 18px; border-radius: 12px; border: 1px solid var(--edge); font-size: 15px; font-weight: 650; color: var(--text); background: var(--surface-2); }
 .pill:hover { text-decoration: none; border-color: var(--accent); }
 .pill svg { width: 18px; height: 18px; }
@@ -529,7 +530,8 @@ footer { padding: 40px 0 56px; border-top: 1px solid var(--edge); font-size: 14.
   .stage { padding: 14px 14px 12px; border-radius: 16px; }
   .stage img { min-width: 640px; }
   .card { padding: 22px; border-radius: 16px; }
-  .paper { grid-template-columns: 1fr; }
+  .paper { grid-template-columns: minmax(0, 1fr); gap: 18px; }
+  .paper pre { padding-top: 52px; }
   .contrib li { font-size: 16.5px; }
   .head { margin-bottom: 36px; }
 }

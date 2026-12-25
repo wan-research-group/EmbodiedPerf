@@ -202,7 +202,9 @@ Policy Backbone is a runtime that coordinates a high-level policy and a low-leve
 
 **[From Policies to Systems: Characterizing and Optimizing Embodied AI Execution with EmbodiedPerf](https://arxiv.org/abs/2612.40954)**
 
-Yichong Zhang, Jiayi Qian, Yanxiang Zhu, Zizhuo Wang, Jason Jabbour, Zishen Wan
+Yichong Zhang<sup>∗†</sup>, Jiayi Qian<sup>∗†</sup>, Yanxiang Zhu, Zizhuo Wang, Jason Jabbour, Zishen Wan<sup>†</sup>
+
+<sup>∗</sup> Equal contribution · <sup>†</sup> Corresponding authors
 
 [arXiv:2612.40954](https://arxiv.org/abs/2612.40954) · [PDF](https://arxiv.org/pdf/2612.40954)
 
